@@ -147,6 +147,10 @@ th small{display:block;font-weight:400;color:var(--mute);font-size:.72rem}
 .amts b{font-variant-numeric:tabular-nums;font-size:.92rem}
 .payl{font-size:.82rem;color:var(--mute);display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;padding:.3rem 0;border-top:1px dashed var(--line)}
 .big{font-family:var(--disp);font-size:1.5rem;font-variant-numeric:tabular-nums}
+.ap{border-inline-start:5px solid var(--line)}
+.ap.over{border-inline-start-color:var(--bad)}.ap.yes{border-inline-start-color:var(--good)}.ap.no{border-inline-start-color:var(--bad);opacity:.92}.ap.tod{border-inline-start-color:var(--warn)}
+a.btn{text-decoration:none;display:inline-flex;align-items:center;color:inherit}
+textarea{width:100%;resize:vertical}
 </style>
 <main><div class="wrap" id="app"></div></main>
 <div id="foot"></div>
@@ -213,20 +217,21 @@ function seed(){
       visits[vk(P.id,CUR,w)]={date:CUR+'-'+String((w-1)*7+3).padStart(2,'0'),stock,delivered:deliv,sold:{}};
     }
   });
-  return{cfg:{title:'متابعة المندوب',tagline:'زيارات الصيدليات والمخزون والمباع',font:'Tajawal',zoom:100,low:5,imgMax:800,imgQ:70},pharmacies,products,visits,invoices:seedInv(pharmacies)};
+  return{cfg:{title:'متابعة المندوب',tagline:'زيارات الصيدليات والمخزون والمباع',font:'Tajawal',zoom:100,low:5,imgMax:800,imgQ:70},pharmacies,products,visits,invoices:seedInv(pharmacies),appts:[]};
 }
 const DEFCFG={title:'متابعة المندوب',tagline:'زيارات الصيدليات والمخزون والمباع',font:'Tajawal',zoom:100,low:5,imgMax:800,imgQ:70};
-function prodSeed(){return{cfg:{...DEFCFG},pharmacies:[],products:CATALOG.map((p,i)=>({...p,o:i})),visits:{},invoices:[],drafts:{}}}
+function prodSeed(){return{cfg:{...DEFCFG},pharmacies:[],products:CATALOG.map((p,i)=>({...p,o:i})),visits:{},invoices:[],drafts:{},appts:[]}}
 let S;try{S=JSON.parse(localStorage.getItem(CACHE_KEY))}catch(e){}
 if(!S||!S.cfg)S=API?prodSeed():seed();
 if(!S.invoices)S.invoices=API?[]:seedInv(S.pharmacies);
 if(!S.drafts)S.drafts={};
+if(!S.appts)S.appts=[];
 S.products.forEach((p,i)=>{if(p.o==null)p.o=i});
 const IMGFIX={};CATALOG.forEach(p=>{if(p.img)IMGFIX[p.img.split('/').pop()]=p.img});
 S.products.forEach(p=>{if(p.img&&/^img\//.test(p.img)){const f=IMGFIX[p.img.slice(4)];if(f)p.img=f}});
 function save(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(S))}catch(e){toast('تعذر الحفظ على هذا الجهاز. الصور كبيرة، قلّل حجمها.')}if(API){syncDiff();clearTimeout(save.t);save.t=setTimeout(offload,900)}}
 let pinOk=false;
-const ui={role:'rep',view:'home',month:CUR,week:CURW,visit:null,draft:null,adm:'text',modal:null};
+const ui={role:'rep',view:'home',month:CUR,week:CURW,visit:null,draft:null,adm:'text',modal:null,df:{st:'up',rep:'me',q:'',wk:null}};
 const prod=id=>S.products.find(p=>p.id===id);
 const phOf=id=>S.pharmacies.find(p=>p.id===id);
 
@@ -256,9 +261,9 @@ function applyCfg(){
 }
 function toast(t){const el=$('toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',2600)}
 
-const ICON={wal:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',dash:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'};
+const ICON={doc:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',wal:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',home:'<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',dash:'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'};
 function nav(){
-  const items=ui.role==='admin'?[['dash','اللوحة','dash'],['home','الأسبوع','home'],['cal','التقويم','cal'],['acc','الحسابات','wal'],['admin','الإدارة','set']]:[['home','الأسبوع','home'],['cal','التقويم','cal'],['acc','الحسابات','wal']];
+  const items=ui.role==='admin'?[['dash','اللوحة','dash'],['home','الأسبوع','home'],['cal','التقويم','cal'],['docs','الأطباء','doc'],['acc','الحسابات','wal'],['admin','الإدارة','set']]:[['home','الأسبوع','home'],['cal','التقويم','cal'],['docs','الأطباء','doc'],['acc','الحسابات','wal']];
   $('navin').innerHTML=items.map(([v,l,i])=>`<button data-act="view" data-v="${v}" class="${ui.view===v||(ui.view==='visit'&&v==='home')||(ui.view==='accd'&&v==='acc')?'on':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[i]}</svg>${l}</button>`).join('');
 }
 
@@ -271,6 +276,7 @@ function vHome(){
   const list=[...S.pharmacies].sort((a,b)=>!!S.visits[vk(a.id,k,w)]-!!S.visits[vk(b.id,k,w)]);
   return `<h2>الأسبوع ${w} · ${wRange(k,w)} ${MONTHS[+k.slice(5)-1]}</h2>
   <div class="card" style="margin-bottom:.8rem"><div class="rowflex"><b>تمت ${done} من ${tot} زيارات</b><span class="sp"></span>${missed?`<span class="pill bad">${missed} صيدليات فاتها أسبوع</span>`:'<span class="pill good">لا توجد زيارات فائتة</span>'}</div><div class="bar" style="margin-top:.6rem"><i style="width:${tot?done/tot*100:0}%"></i></div></div>
+  ${docHomeCard()}
   <div class="stack">${list.map(P=>{
     const v=S.visits[vk(P.id,k,w)];
     const miss=[...Array(w-1)].some((_,i)=>missedAt(P,k,i+1));
@@ -292,19 +298,23 @@ function vCal(){
     else {cls='fut';txt='قادمة'}
     const can=v||st==='past'||st==='cur';
     return `<td><button class="cell ${cls} ${w===5?'opt':''}" ${can?`data-act="open" data-p="${P.id}" data-k="${k}" data-w="${w}"`:'disabled'}>${txt}</button></td>`}).join('')}</tr>`).join('');
+  const dbase=repBase(),drow=`<tr><td><b>🩺 الأطباء</b><div class="mute">مواعيد الأسبوع</div></td>${[...Array(nw)].map((_,i)=>{const w=i+1,L=dbase.filter(a=>{const x=apWk(a);return x.k===k&&x.w===w}),ov=L.some(isOver),all=L.length&&L.every(a=>a.st!=='up');return `<td><button class="cell ${ov?'miss':all?'done':L.length?'cur':'opt'}" data-act="dweek" data-k="${k}" data-w="${w}">${L.length?L.length+' موعد':'—'}</button></td>`}).join('')}</tr>`;
   const ro=k<CUR;
   return `<div class="mnav"><button data-act="month" data-d="1" aria-label="الشهر التالي">›</button><b>${mLabel(k)} ${k===CUR?'<span class="pill">الحالي</span>':ro?'<span class="pill gray">للقراءة فقط</span>':'<span class="pill gray">قادم</span>'}</b><button data-act="month" data-d="-1" aria-label="الشهر السابق">‹</button></div>
-  <div class="scrollx"><table><thead><tr><th>الصيدلية</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="scrollx"><table><thead><tr><th>الصيدلية</th>${head}</tr></thead><tbody>${drow}${rows}</tbody></table></div>
   <div class="legend mute"><span class="pill good">✓ تمت</span><span class="pill warn">هذا الأسبوع</span><span class="pill bad">فائتة</span><span class="pill gray">قادمة</span></div>
   <p class="mute">كل شهر صفحة مستقلة، وزياراته لا تختلط بغيره. الأسبوع الخامس يظهر فقط في الأشهر التي فيها أكثر من 28 يومًا.</p>`;
 }
 
 /* ---------- الزيارة ---------- */
 function draftSave(){if(!ui.visit||ui.visit.k<CUR)return;clearTimeout(draftSave.t);draftSave.t=setTimeout(()=>{const {p,k,w}=ui.visit;if(!ui.draft)return;S.drafts[vk(p,k,w)]={...JSON.parse(JSON.stringify(ui.draft)),t:Date.now()};save()},1200)}
+const isOutV=(v,id)=>v.out?!!v.out[id]:(v.stock[id]!==''&&v.stock[id]!=null&&+v.stock[id]===0);
+const stockOk=(d,id)=>!!(d.out&&d.out[id])||(d.stock[id]!==''&&d.stock[id]!=null&&+d.stock[id]>=1);
 function openVisit(p,k,w){
   const ex=S.drafts[vk(p,k,w)]||S.visits[vk(p,k,w)];
   ui.visit={p,k,w};
-  ui.draft=ex?JSON.parse(JSON.stringify(ex)):{date:'',stock:{},delivered:{},sold:{}};
+  ui.draft=ex?JSON.parse(JSON.stringify(ex)):{date:'',stock:{},delivered:{},sold:{},out:{}};
+  if(!ui.draft.out){ui.draft.out={};Object.keys(ui.draft.stock).forEach(id=>{const q=ui.draft.stock[id];if(q!==''&&q!=null&&+q===0)ui.draft.out[id]=true})}
   ui.view='visit';render();window.scrollTo(0,0);
 }
 function vVisit(){
@@ -318,11 +328,11 @@ function vVisit(){
   ${ids.length?body:'<div class="card">لم تُختر منتجات لهذه الصيدلية بعد. اضغط "منتجات الصيدلية".</div>'}`;
 }
 function item(id,pv,ro){
-  const p=prod(id),d=ui.draft;
+  const p=prod(id),d=ui.draft,isO=!!(d.out&&d.out[id]);
   const prevS=pv&&pv.stock[id]!=null?pv.stock[id]:null;
   const s=soldOf(d,pv,id);
   return `<div class="item" data-id="${id}"><div class="pimg">${pimg(p)}</div><div><b>${esc(p.name)}</b><div class="mute">${esc(p.size)}${prevS!=null?` · المخزون السابق ${prevS}`:''}</div></div>
-  <div class="ctrls"><div class="ctrl"><label>المخزون الآن</label><div class="step"><button data-act="step" data-id="${id}" data-d="-1" ${ro?'disabled':''} aria-label="نقص">−</button><input inputmode="numeric" data-in="stock" data-id="${id}" value="${d.stock[id]??''}" placeholder="0" ${ro?'disabled':''}><button data-act="step" data-id="${id}" data-d="1" ${ro?'disabled':''} aria-label="زيادة">+</button></div></div>
+  <div class="ctrls"><div class="ctrl"><label>المخزون الآن</label><div class="step"><button data-act="step" data-id="${id}" data-d="-1" ${ro||isO?'disabled':''} aria-label="نقص">−</button><input inputmode="numeric" data-in="stock" data-id="${id}" value="${isO?'':(d.stock[id]??'')}" placeholder="${isO?'نفد':'الكمية'}" ${ro||isO?'disabled':''}><button data-act="step" data-id="${id}" data-d="1" ${ro||isO?'disabled':''} aria-label="زيادة">+</button></div><button class="chip ${isO?'on':''}" data-act="oos" data-id="${id}" id="oos-${id}" style="margin-top:.35rem;width:100%" ${ro?'disabled':''}>${isO?'✓ نفد':'نفد'}</button></div>
   <div class="ctrl"><label>سُلّم اليوم</label><input class="num" inputmode="numeric" data-in="delivered" data-id="${id}" value="${d.delivered[id]||''}" placeholder="0" ${ro?'disabled':''}></div>
   <div class="sold ${s.ed?'edited':''}" id="sold-${id}"><label>المباع</label><b>${s.n==null?'—':s.n}</b></div></div></div>`;
 }
@@ -330,13 +340,13 @@ function vFoot(){
   if(ui.view!=='visit'){$('foot').innerHTML='';return}
   const {p,k,w}=ui.visit,P=phOf(p);
   if(k<CUR){$('foot').innerHTML='';return}
-  const ids=P.pids.filter(id=>prod(id)),n=ids.filter(id=>ui.draft.stock[id]!==''&&ui.draft.stock[id]!=null).length;
+  const ids=P.pids.filter(id=>prod(id)),n=ids.filter(id=>stockOk(ui.draft,id)).length;
   $('foot').innerHTML=`<div class="foot"><div class="wrap"><div class="sp"><b id="prog">${n} من ${ids.length} أصناف</b><div class="bar" style="margin-top:.3rem"><i id="progb" style="width:${ids.length?n/ids.length*100:0}%"></i></div></div><button class="btn pri" data-act="savev">${S.visits[vk(p,k,w)]?'تحديث الزيارة':'إنهاء الزيارة وحفظ'}</button></div></div>`;
 }
 function updSold(id){
   const {p,k,w}=ui.visit;const pv=prevVisit(p,k,w);const s=soldOf(ui.draft,pv,id);
-  const el=$('sold-'+id);if(el){el.querySelector('b').textContent=s.n==null?'—':s.n;el.classList.toggle('edited',!!s.ed)}
-  const P=phOf(p),ids=P.pids.filter(i=>prod(i)),n=ids.filter(i=>ui.draft.stock[i]!==''&&ui.draft.stock[i]!=null).length;
+    const el=$('sold-'+id);if(el){el.querySelector('b').textContent=s.n==null?'—':s.n;el.classList.toggle('edited',!!s.ed)}
+  const P=phOf(p),ids=P.pids.filter(i=>prod(i)),n=ids.filter(i=>stockOk(ui.draft,i)).length;
   if($('prog')){$('prog').textContent=n+' من '+ids.length+' أصناف';$('progb').style.width=(ids.length?n/ids.length*100:0)+'%'}
 }
 
@@ -346,7 +356,7 @@ function vDash(){
   const rows=S.pharmacies.map(P=>{
     const key=vk(P.id,k,w),live=!S.visits[key]&&!!S.drafts[key],v=S.visits[key]||S.drafts[key],pv=v?prevVisit(P.id,k,w):null;
     let sold=0,stock=0,zero=0,low=0;
-    if(v)P.pids.forEach(id=>{const q=+v.stock[id]||0;stock+=q;if(q===0)zero++;else if(q<=S.cfg.low)low++;const s=soldOf(v,pv,id);if(s.n)sold+=s.n});
+    if(v)P.pids.forEach(id=>{const q=+v.stock[id]||0,has=v.stock[id]!==''&&v.stock[id]!=null;stock+=q;if(isOutV(v,id))zero++;else if(has&&q<=S.cfg.low)low++;const s=soldOf(v,pv,id);if(s.n)sold+=s.n});
     return{P,v,sold,stock,zero,low,live};
   });
   const done=rows.filter(r=>r.v&&!r.live).length,tsold=rows.reduce((a,r)=>a+r.sold,0),tz=rows.reduce((a,r)=>a+r.zero,0),tl=rows.reduce((a,r)=>a+r.low,0);
@@ -355,6 +365,7 @@ function vDash(){
   <div class="kpis"><div class="kpi"><b>${done}/${rows.length}</b><span>زيارات منجزة</span></div><div class="kpi"><b>${tsold}</b><span>وحدة مباعة</span></div><div class="kpi"><b style="color:var(--bad)">${tz}</b><span>صنف نفد</span></div><div class="kpi"><b style="color:var(--warn)">${tl}</b><span>مخزون منخفض (≤ ${S.cfg.low})</span></div></div>
   <h3 style="margin-top:1.2rem">الديون غير المسددة</h3><div class="card">${debtCard()}</div>
   ${(()=>{const L=lateList();return L.length?`<h3 style="margin-top:1.2rem">⚠ زيارات أُدخلت أو عُدّلت بعد انتهاء أسبوعها</h3><div class="card stack">${L.map(x=>`<button class="ph miss" data-act="open" data-p="${x.P.id}" data-k="${x.k}" data-w="${x.w}"><span class="dot"></span><span class="sp"><b>${esc(x.P.name)}</b><span class="mute">الأسبوع ${x.w} (${wRange(x.k,x.w)} ${MONTHS[+x.k.slice(5)-1]}) · ${x.L.lateF?'أُدخلت':'عُدّلت'} ${fmtD(x.L.lateF?x.L.f:x.L.l)}</span></span></button>`).join('')}</div>`:''})()}
+  ${docDash()}
   <h3 style="margin-top:1.2rem">المباع لكل صيدلية</h3><div class="card stack">${rows.map(r=>`<div><div class="rowflex"><b>${esc(r.P.name)}</b><span class="sp"></span>${r.live?'<span class="pill warn">جارية</span>':''}${r.v?`<span class="mute">مخزون ${r.stock}</span><b>${r.sold}</b>`:'<span class="pill bad">لم تُزر</span>'}</div><div class="bar" style="margin-top:.25rem"><i style="width:${r.sold/max*100}%"></i></div></div>`).join('')}</div>
   <h3 style="margin-top:1.2rem">تنبيهات</h3><div class="card">${alerts(k,w,rows)}</div>`;
 }
@@ -362,10 +373,101 @@ function alerts(k,w,rows){
   const out=[];
   rows.forEach(r=>{
     if(!r.v)out.push(`<span class="pill bad">فائتة</span> ${esc(r.P.name)}: لا توجد زيارة في الأسبوع ${w}`);
-    else r.P.pids.forEach(id=>{if(+r.v.stock[id]===0&&prod(id))out.push(`<span class="pill bad">نفد</span> ${esc(prod(id).name)} في ${esc(r.P.name)}`)});
+    else r.P.pids.forEach(id=>{if(isOutV(r.v,id)&&prod(id))out.push(`<span class="pill bad">نفد</span> ${esc(prod(id).name)} في ${esc(r.P.name)}`)});
   });
   return out.length?out.map(x=>`<div class="lrow">${x}</div>`).join(''):'<span class="mute">لا توجد تنبيهات.</span>';
 }
+
+/* ---------- الأطباء والعيادات ---------- */
+const DAYN=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const DTYPE={doc:'طبيب',clin:'عيادة / مركز',ph:'صيدلية جديدة'};
+let myRep='';try{myRep=localStorage.getItem('isanaRepName')||''}catch(e){}
+const todayS=()=>ymd(nowS());
+const apOf=id=>S.appts.find(a=>a.id===id);
+const apDay=d=>{const x=new Date(d+'T12:00:00');return isNaN(x)?'':DAYN[x.getDay()]};
+const apWk=a=>({k:a.date.slice(0,7),w:weekOf(+a.date.slice(8,10))});
+const apWhen=a=>a.date+' '+(a.time||'');
+const isOver=a=>a.st==='up'&&a.date<todayS();
+const nm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+const waNum=p=>{let d=String(p||'').replace(/\D/g,'');if(!d)return '';if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='218'+d.slice(1);return d};
+const weekBounds=()=>[CUR+'-'+p2((CURW-1)*7+1),wEnd(CUR,CURW)];
+const dShort=d=>d.slice(8)+'/'+d.slice(5,7);
+function repBase(){let L=S.appts.slice();const f=ui.df;if(ui.role==='rep'){if(f.rep==='me'&&myRep)L=L.filter(a=>!a.rep||a.rep===myRep)}else if(f.rep!=='all')L=L.filter(a=>a.rep===f.rep);return L}
+function lateAp(a){if(!a||a.st==='up'||!a.at0)return null;const f=new Date(a.at0),h=a.hist&&a.hist.length?new Date(a.hist[a.hist.length-1]):f;return{f,l:h,lateF:ymd(f)>a.date,lateL:ymd(h)>a.date,n:(a.hist||[]).length}}
+const canEditAp=a=>ui.role==='admin'||(!a.adm&&a.st==='up');
+function apList(){const f=ui.df;let L=repBase();
+  if(f.wk)L=L.filter(a=>{const x=apWk(a);return x.k===f.wk.k&&x.w===f.wk.w});
+  if(f.st==='up')L=L.filter(a=>a.st==='up');else if(f.st==='over')L=L.filter(isOver);else if(f.st==='yes'||f.st==='no')L=L.filter(a=>a.st===f.st);
+  if(f.q&&f.q.trim()){const q=nm(f.q);L=L.filter(a=>nm([a.doc,a.place,a.phone,a.purpose,a.note,a.rep].join(' ')).includes(q))}
+  const asc=f.st==='up'||f.st==='over'||f.st==='all';
+  return L.sort((a,b)=>asc?(apWhen(a)<apWhen(b)?-1:1):(apWhen(a)<apWhen(b)?1:-1));
+}
+function apCard(a){
+  const over=isOver(a),adm=ui.role==='admin',L=adm?lateAp(a):null,bad=L&&(L.lateF||L.lateL),td=todayS(),wa=waNum(a.phone);
+  const cls=a.st==='yes'?'yes':a.st==='no'?'no':over?'over':a.date===td?'tod':'';
+  const stp=a.st==='yes'?'<span class="pill good">تم الاتفاق</span>':a.st==='no'?'<span class="pill bad">لم يتم الاتفاق</span>':over?'<span class="pill bad">متأخر · بلا نتيجة</span>':a.date===td?'<span class="pill warn">اليوم</span>':'<span class="pill gray">قادم</span>';
+  const mv=a.moves&&a.moves.length?a.moves[a.moves.length-1]:null;
+  return `<div class="card ap ${cls}" data-ap="${a.id}"><div class="rowflex"><b class="sp" style="unicode-bidi:plaintext">${esc(a.doc)}</b>${a.adm?'<span class="pill">📌 مهمة موجّهة</span>':''}${stp}${bad?'<span class="pill bad">⚠ متأخرة</span>':''}</div>
+  <div class="mute">${esc(DTYPE[a.type]||'')}${a.place?' · '+esc(a.place):''}</div>
+  <div style="margin-top:.25rem"><b>${apDay(a.date)} ${dShort(a.date)}</b>${a.time?' · '+esc(a.time):''}${adm&&a.rep?' · '+esc(a.rep):''}</div>
+  ${a.purpose?`<div style="margin-top:.3rem">${esc(a.purpose)}</div>`:''}
+  ${a.note?`<div class="prevtxt"><b>${a.st==='yes'?'ما تم الاتفاق عليه':'سبب عدم الاتفاق'}:</b> ${esc(a.note)}${a.follow?`<div class="mute">موعد المتابعة: ${apDay(a.follow)} ${dShort(a.follow)}</div>`:''}</div>`:''}
+  ${mv?`<div class="mute" style="margin-top:.3rem">تأجّل ${a.moves.length} ${a.moves.length>1?'مرات':'مرة'} · آخرها: ${esc(mv.note)}</div>`:''}
+  ${L?`<div class="mute" style="margin-top:.3rem${bad?';color:var(--bad);font-weight:700':''}">${bad?'⚠ ':''}أُدخلت النتيجة: ${fmtD(L.f)}${L.n>1?' · آخر تعديل: '+fmtD(L.l):''}</div>`:''}
+  <div class="rowflex" style="margin-top:.55rem">${a.phone?`<a class="btn sm" href="tel:${esc(a.phone)}">اتصال</a>`:''}${wa?`<a class="btn sm" href="https://wa.me/${wa}" target="_blank" rel="noopener">واتساب</a>`:''}${a.st==='up'?`<button class="btn pri sm" data-act="dres" data-id="${a.id}">تسجيل النتيجة</button>`:''}<button class="btn sm" data-act="dhist" data-id="${a.id}">سجل الطبيب</button><span class="sp"></span>${canEditAp(a)?`<button class="btn sm" data-act="dedit" data-id="${a.id}">تعديل</button>`:''}</div></div>`;
+}
+function vDocs(){
+  const f=ui.df,adm=ui.role==='admin',td=todayS(),[ws,we]=weekBounds();
+  if(adm&&f.rep==='me')f.rep='all';if(!adm&&f.rep!=='all')f.rep='me';
+  const base=repBase(),nT=base.filter(a=>a.st==='up'&&a.date===td).length,nW=base.filter(a=>a.st==='up'&&a.date>=ws&&a.date<=we).length,nO=base.filter(isOver).length;
+  const yes=base.filter(a=>a.st==='yes').length,no=base.filter(a=>a.st==='no').length,up=base.filter(a=>a.st==='up').length;
+  const L=apList(),reps=[...new Set(S.appts.map(a=>a.rep).filter(Boolean))];
+  const sc=[['up','قادمة / بلا نتيجة'],['over','متأخرة'],['yes','تم الاتفاق'],['no','لم يتم الاتفاق'],['all','الكل']];
+  return `<div class="rowflex" style="margin-bottom:.6rem"><h2 class="sp" style="margin:0">الأطباء والعيادات</h2><button class="btn pri sm" data-act="dnew">+ ${adm?'مهمة لمندوب':'موعد جديد'}</button></div>
+  ${adm?`<div class="kpis" style="margin-bottom:.7rem"><div class="kpi"><b style="color:var(--good)">${yes}</b><span>تم الاتفاق${yes+no?' · '+Math.round(yes/(yes+no)*100)+'%':''}</span></div><div class="kpi"><b style="color:var(--bad)">${no}</b><span>لم يتم الاتفاق</span></div><div class="kpi"><b>${up}</b><span>قادمة / بلا نتيجة</span></div><div class="kpi"><b style="color:var(--bad)">${nO}</b><span>متأخرة بلا نتيجة</span></div></div>`
+  :`<div class="rowflex" style="margin-bottom:.7rem"><span class="pill ${nT?'warn':'gray'}">اليوم ${nT}</span><span class="pill">هذا الأسبوع ${nW}</span>${nO?`<span class="pill bad">${nO} متأخرة بلا نتيجة</span>`:''}</div>`}
+  <div class="chips" style="margin-bottom:.5rem">${sc.map(([s,l])=>`<button class="chip ${f.st===s?'on':''}" data-act="dfs" data-s="${s}">${l}</button>`).join('')}</div>
+  ${adm&&reps.length?`<div class="chips" style="margin-bottom:.5rem"><button class="chip ${f.rep==='all'?'on':''}" data-act="dfr" data-r="all">كل المناديب</button>${reps.map(r=>`<button class="chip ${f.rep===r?'on':''}" data-act="dfr" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>`:''}
+  ${!adm&&myRep?`<div class="chips" style="margin-bottom:.5rem"><button class="chip ${f.rep==='me'?'on':''}" data-act="dfr" data-r="me">مواعيدي</button><button class="chip ${f.rep==='all'?'on':''}" data-act="dfr" data-r="all">الكل</button></div>`:''}
+  ${f.wk?`<div class="rowflex" style="margin-bottom:.5rem"><span class="pill">الأسبوع ${f.wk.w} · ${mLabel(f.wk.k)}</span><button class="lnk" data-act="dfw">إلغاء</button></div>`:''}
+  <input id="dq" class="num" style="text-align:start;margin-bottom:.7rem" placeholder="ابحث باسم الطبيب أو العيادة أو الهاتف" data-in="dq" value="${esc(f.q)}">
+  <div class="stack">${L.length?L.map(apCard).join(''):'<div class="card">لا توجد مواعيد هنا. اضغط "+ '+(adm?'مهمة لمندوب':'موعد جديد')+'".</div>'}</div>`;
+}
+function docHomeCard(){
+  const base=repBase(),td=todayS(),[ws,we]=weekBounds(),tod=base.filter(a=>a.st==='up'&&a.date===td),wk=base.filter(a=>a.st==='up'&&a.date>=ws&&a.date<=we),ov=base.filter(isOver).length;
+  if(!base.length)return `<button class="ph cur" data-act="view" data-v="docs" style="margin-bottom:.8rem"><span class="dot"></span><span class="sp"><b>🩺 الأطباء والعيادات</b><span class="mute">لا توجد مواعيد · اضغط لإضافة موعد</span></span></button>`;
+  const lines=tod.slice(0,3).map(a=>esc(a.doc)+(a.time?' ('+esc(a.time)+')':'')).join('، ');
+  return `<button class="ph ${ov?'miss':tod.length?'cur':'done'}" data-act="view" data-v="docs" style="margin-bottom:.8rem"><span class="dot"></span><span class="sp"><b>🩺 الأطباء والعيادات</b><span class="mute">${tod.length?'اليوم: '+lines:'لا مواعيد اليوم'} · هذا الأسبوع ${wk.length}</span></span>${ov?`<span class="pill bad">${ov} متأخر</span>`:''}</button>`;
+}
+function docDash(){
+  const A_=S.appts;if(!A_.length)return '';
+  const yes=A_.filter(a=>a.st==='yes').length,no=A_.filter(a=>a.st==='no').length,up=A_.filter(a=>a.st==='up').length,over=A_.filter(isOver).length;
+  const late=A_.filter(a=>{const L=lateAp(a);return L&&(L.lateF||L.lateL)}).sort((x,y)=>lateAp(y).l-lateAp(x).l).slice(0,10);
+  return `<h3 style="margin-top:1.2rem">الأطباء والعيادات</h3><div class="kpis"><div class="kpi"><b style="color:var(--good)">${yes}</b><span>تم الاتفاق${yes+no?' · '+Math.round(yes/(yes+no)*100)+'%':''}</span></div><div class="kpi"><b style="color:var(--bad)">${no}</b><span>لم يتم الاتفاق</span></div><div class="kpi"><b>${up}</b><span>قادمة / بلا نتيجة</span></div><div class="kpi"><b style="color:var(--bad)">${over}</b><span>متأخرة بلا نتيجة</span></div></div>
+  <div style="margin-top:.6rem"><button class="btn sm" data-act="view" data-v="docs">فتح قسم الأطباء</button></div>
+  ${late.length?`<h3 style="margin-top:1.2rem">⚠ نتائج أُدخلت بعد يوم الموعد</h3><div class="card stack">${late.map(a=>{const L=lateAp(a);return `<button class="ph miss" data-act="dview" data-id="${a.id}"><span class="dot"></span><span class="sp"><b>${esc(a.doc)}</b><span class="mute">موعد ${dShort(a.date)}${a.rep?' · '+esc(a.rep):''} · أُدخلت النتيجة ${fmtD(L.lateF?L.f:L.l)}</span></span></button>`}).join('')}</div>`:''}`;
+}
+function mAp(){const m=ui.modal,d=m.d,adm=ui.role==='admin',cur=m.id?apOf(m.id):null;
+  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>${m.id?'تعديل الموعد':(adm?'مهمة جديدة لمندوب':'موعد جديد')}</h3><div class="stack">
+  <div class="field"><label for="a-type">نوع الزيارة</label><select id="a-type" data-in="am" data-k="type">${Object.keys(DTYPE).map(k=>`<option value="${k}" ${d.type===k?'selected':''}>${DTYPE[k]}</option>`).join('')}</select></div>
+  <div class="field"><label for="a-doc">${d.type==='doc'?'اسم الطبيب':d.type==='clin'?'اسم العيادة أو المركز':'اسم الصيدلية'}</label><input id="a-doc" data-in="am" data-k="doc" value="${esc(d.doc)}"></div>
+  <div class="field"><label for="a-place">المكان / العنوان</label><input id="a-place" data-in="am" data-k="place" value="${esc(d.place)}"></div>
+  <div class="rowflex"><div class="field sp"><label for="a-date">التاريخ</label><input id="a-date" type="date" data-in="am" data-k="date" value="${esc(d.date)}"></div><div class="field sp"><label for="a-time">الوقت</label><input id="a-time" type="time" data-in="am" data-k="time" value="${esc(d.time)}"></div></div>
+  <div class="field"><label for="a-phone">رقم الهاتف</label><input id="a-phone" inputmode="tel" data-in="am" data-k="phone" value="${esc(d.phone)}"></div>
+  <div class="field"><label for="a-purpose">الغرض / ما المطلوب الاتفاق عليه</label><textarea id="a-purpose" rows="2" data-in="am" data-k="purpose">${esc(d.purpose)}</textarea></div>
+  <div class="field"><label for="a-rep">${adm?'المندوب (اتركه فارغًا ليظهر للجميع)':'اسمك (يُحفظ على هذا الجهاز)'}</label><input id="a-rep" data-in="am" data-k="rep" value="${esc(d.rep)}"></div>
+  <div class="rowflex"><button class="btn pri" data-act="dsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${cur&&(adm||(!cur.adm&&cur.st==='up'))?'<button class="btn bad" data-act="ddel">حذف</button>':''}${cur&&adm&&cur.st!=='up'?'<button class="btn sm" data-act="dopen">إعادة فتح</button>':''}</div></div></div></div>`}
+function mApRes(){const m=ui.modal,a=apOf(m.id),d=m.d,r=m.r;
+  const lab=r==='yes'?'ما الذي تم الاتفاق عليه؟ (إلزامي)':r==='no'?'ما سبب عدم الاتفاق؟ (إلزامي)':'سبب التأجيل (إلزامي)';
+  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3 style="unicode-bidi:plaintext">نتيجة موعد ${esc(a.doc)}</h3><div class="mute">${apDay(a.date)} ${a.date}${a.time?' · '+esc(a.time):''}${a.purpose?' · '+esc(a.purpose):''}</div>
+  <div class="rowflex" style="margin:.7rem 0"><button class="chip ${r==='yes'?'on':''}" data-act="dr" data-r="yes">تم الاتفاق</button><button class="chip ${r==='no'?'on':''}" data-act="dr" data-r="no">لم يتم الاتفاق</button><button class="chip ${r==='post'?'on':''}" data-act="dr" data-r="post">تأجّل</button></div>
+  ${r?`<div class="stack"><div class="field"><label for="r-note">${lab}</label><textarea id="r-note" rows="3" data-in="ar" data-k="note">${esc(d.note)}</textarea></div>
+  ${r==='post'?`<div class="rowflex"><div class="field sp"><label for="r-nd">الموعد الجديد</label><input id="r-nd" type="date" data-in="ar" data-k="ndate" value="${esc(d.ndate)}"></div><div class="field sp"><label for="r-nt">الوقت</label><input id="r-nt" type="time" data-in="ar" data-k="ntime" value="${esc(d.ntime)}"></div></div>`:''}
+  ${r==='no'?`<div class="field"><label for="r-fu">موعد متابعة (اختياري، يُنشأ موعد جديد تلقائيًا)</label><input id="r-fu" type="date" data-in="ar" data-k="follow" value="${esc(d.follow)}"></div>`:''}
+  </div>`:'<div class="mute">اختر النتيجة أولًا.</div>'}
+  <div class="rowflex" style="margin-top:.8rem"><button class="btn pri" data-act="dresave">حفظ النتيجة</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div>`}
+function mApHist(){const m=ui.modal,L=S.appts.filter(a=>nm(a.doc)===nm(m.name)).sort((a,b)=>apWhen(a)<apWhen(b)?1:-1);
+  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><h3 class="sp" style="margin:0;unicode-bidi:plaintext">سجل ${esc(m.name)} (${L.length})</h3><button class="btn sm" data-act="mclose">إغلاق</button></div><div class="stack" style="margin-top:.7rem">${L.map(a=>`<div class="lrow" style="display:block"><div class="rowflex"><b>${apDay(a.date)} ${a.date}</b>${a.time?'<span class="mute">'+esc(a.time)+'</span>':''}<span class="sp"></span>${a.st==='yes'?'<span class="pill good">تم الاتفاق</span>':a.st==='no'?'<span class="pill bad">لم يتم الاتفاق</span>':isOver(a)?'<span class="pill bad">بلا نتيجة</span>':'<span class="pill gray">قادم</span>'}</div>${a.purpose?`<div class="mute">${esc(a.purpose)}</div>`:''}${a.note?`<div>${esc(a.note)}</div>`:''}</div>`).join('')}</div></div></div>`}
 
 /* ---------- الإدارة ---------- */
 const ADM=[['text','النصوص'],['font','الخطوط'],['prod','المنتجات والصور'],['ph','الصيدليات'],['disp','العرض والنسخ']];
@@ -411,7 +513,7 @@ function mPh(){
   <div class="rowflex"><button class="btn pri" data-act="hsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${m.id?'<button class="btn bad" data-act="hdel">حذف</button>':''}</div></div></div></div>`;
 }
 function mPin(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>دخول المدير</h3><div class="stack"><div class="field"><label for="pinf">كلمة السر</label><input id="pinf" type="password" autocomplete="current-password" data-in="pinf" value="${esc(m.v)}"></div><div class="mute" style="color:var(--bad)">${esc(m.err)}</div><div class="rowflex"><button class="btn pri" data-act="pinok">دخول</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`}
-function drawModal(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():mPh()}
+function drawModal(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():m.t==='ap'?mAp():m.t==='apres'?mApRes():m.t==='aphist'?mApHist():mPh()}
 
 /* ---------- الحسابات والفواتير ---------- */
 const today=()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
@@ -511,11 +613,11 @@ function applyItems(phId,items,old){
   const P=phOf(phId);if(!P)return;const key=vk(phId,CUR,CURW);
   Object.keys(items||{}).forEach(id=>{if(prod(id)&&!P.pids.includes(id))P.pids.push(id)});
   const live=ui.visit&&ui.visit.p===phId&&ui.visit.k===CUR&&ui.visit.w===CURW&&ui.draft?ui.draft:null;
-  const bump=(t,id,dl)=>{t.delivered[id]=Math.max(0,(+t.delivered[id]||0)+dl);if(t.stock[id]!==''&&t.stock[id]!=null)t.stock[id]=Math.max(0,+t.stock[id]+dl)};
+  const bump=(t,id,dl)=>{if(dl>0&&t.out&&t.out[id])delete t.out[id];t.delivered[id]=Math.max(0,(+t.delivered[id]||0)+dl);if(t.stock[id]!==''&&t.stock[id]!=null)t.stock[id]=Math.max(0,+t.stock[id]+dl)};
   new Set([...Object.keys(items||{}),...Object.keys(old||{})]).forEach(id=>{
     const dl=(+(items||{})[id]||0)-(+(old||{})[id]||0);if(!dl||!prod(id))return;
     let t=S.visits[key]||S.drafts[key];if(!t)t=S.drafts[key]={date:'',stock:{},delivered:{},sold:{},t:Date.now()};
-    if(live&&live!==t){bump(live,id,dl);t.delivered[id]=live.delivered[id];t.stock[id]=live.stock[id]}else bump(t,id,dl)});
+    if(live&&live!==t){bump(live,id,dl);t.delivered[id]=live.delivered[id];t.stock[id]=live.stock[id];t.out=t.out||{};if(live.out&&live.out[id])t.out[id]=true;else delete t.out[id]}else bump(t,id,dl)});
 }
 function mPay(){
   const m=ui.modal,d=m.d,inv=S.invoices.find(i=>i.id===m.i),rem=invRem(inv);
@@ -535,7 +637,7 @@ function mView(){const m=ui.modal;return `<div class="modal" data-act="mclose"><
 function render(){
   applyCfg();nav();
   const v=ui.view;
-  $('app').innerHTML=v==='home'?vHome():v==='cal'?vCal():v==='visit'?vVisit():v==='dash'?vDash():v==='acc'?vAcc():v==='accd'?vAccD():vAdmin();
+  $('app').innerHTML=v==='home'?vHome():v==='cal'?vCal():v==='visit'?vVisit():v==='dash'?vDash():v==='acc'?vAcc():v==='accd'?vAccD():v==='docs'?vDocs():vAdmin();
   if(API&&ui.role==='rep'&&v==='home')$('app').insertAdjacentHTML('beforeend','<div style="text-align:center;margin:1.6rem 0 .4rem"><button class="lnk" data-act="mgr" aria-label="الإعدادات" style="opacity:.5">⚙</button></div>');
   vFoot();drawModal();
 }
@@ -602,8 +704,9 @@ const A={
   month(d){ui.month=shiftM(ui.month,+d.d);render()},
   week(d){ui.week=+d.w;render()},
   open(d){openVisit(d.p,d.k,+d.w)},
-  step(d){const {k}=ui.visit;if(k<CUR)return;const dr=ui.draft;const v=Math.max(0,(+dr.stock[d.id]||0)+(+d.d));dr.stock[d.id]=v;draftSave();const inp=document.querySelector(`input[data-in="stock"][data-id="${d.id}"]`);if(inp)inp.value=v;updSold(d.id)},
-  savev(){const {p,k,w}=ui.visit,P=phOf(p);const miss=P.pids.filter(id=>prod(id)&&(ui.draft.stock[id]===''||ui.draft.stock[id]==null));if(miss.length){toast('أدخل مخزون '+miss.length+' أصناف قبل الإنهاء');return}
+  oos(d){const {k}=ui.visit;if(k<CUR)return;const dr=ui.draft;dr.out=dr.out||{};if(dr.out[d.id]){delete dr.out[d.id];dr.stock[d.id]=''}else{dr.out[d.id]=true;dr.stock[d.id]=0}draftSave();const y=window.scrollY;render();window.scrollTo(0,y)},
+  step(d){const {k}=ui.visit;if(k<CUR)return;const dr=ui.draft;if(dr.out&&dr.out[d.id])return;const cur=dr.stock[d.id];const has=cur!==''&&cur!=null;let v;if(+d.d>0)v=(+cur||0)+1;else{if(!has)return;v=Math.max(1,(+cur||0)-1)}dr.stock[d.id]=v;draftSave();const inp=document.querySelector(`input[data-in="stock"][data-id="${d.id}"]`);if(inp)inp.value=v;updSold(d.id)},
+  savev(){const {p,k,w}=ui.visit,P=phOf(p);const miss=P.pids.filter(id=>prod(id)&&!stockOk(ui.draft,id));if(miss.length){toast('أدخل كمية '+miss.length+' أصناف أو اضغط "نفد" للنافد');const el=document.querySelector('.item[data-id="'+miss[0]+'"]');if(el){el.scrollIntoView({block:'center'});el.style.outline='3px solid var(--bad)'}return}
     const d=ui.draft;if(!d.date)d.date=new Date().toISOString().slice(0,10);
     const ns=nowS(),iso=ns.toISOString();d.date=ymd(ns);if(!d.at0)d.at0=iso;d.hist=[...(d.hist||[]),iso].slice(-12);
     clearTimeout(draftSave.t);S.visits[vk(p,k,w)]=d;delete S.drafts[vk(p,k,w)];save();toast('تم حفظ الزيارة');ui.view=ui.role==='admin'?'cal':'home';render();window.scrollTo(0,0)},
@@ -646,13 +749,47 @@ const A={
     inv.payments.push({id:'y'+Date.now(),date:d.date||today(),amount:amt,method:d.method,note:d.note,thumb:d.thumb||'',file:d.file||''});
     save();ui.modal=null;toast('سُجلت الدفعة، المتبقي على الفاتورة '+money(invRem(inv)));render()},
   paydel(d){const i=S.invoices.find(x=>x.id===d.i);i.payments=i.payments.filter(p=>p.id!==d.p);save();toast('حُذفت الدفعة');render()},
-  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};drawModal()}
+  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};drawModal()},
+  dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',rep:ui.role==='admin'?'':myRep}};drawModal()},
+  dedit(d){const a=apOf(d.id);if(!a||!canEditAp(a))return;ui.modal={t:'ap',id:a.id,d:{type:a.type||'doc',doc:a.doc,place:a.place||'',date:a.date,time:a.time||'',phone:a.phone||'',purpose:a.purpose||'',rep:a.rep||''}};drawModal()},
+  dsave(){const m=ui.modal,d=m.d,adm=ui.role==='admin';
+    if(!(d.doc||'').trim()){toast('اكتب الاسم');return}
+    if(!d.date){toast('اختر التاريخ');return}
+    const rep=(d.rep||'').trim();
+    if(!adm){if(!rep){toast('اكتب اسمك');return}myRep=rep;try{localStorage.setItem('isanaRepName',rep)}catch(e){}}
+    const rec={type:d.type,doc:d.doc.trim(),place:(d.place||'').trim(),date:d.date,time:d.time||'',phone:(d.phone||'').trim(),purpose:(d.purpose||'').trim(),rep};
+    if(m.id)Object.assign(apOf(m.id),rec);else S.appts.push({id:'t'+Date.now(),st:'up',adm,cr:nowS().toISOString(),...rec});
+    save();ui.modal=null;toast('تم الحفظ');render()},
+  ddel(){const a=apOf(ui.modal.id);if(!a)return;if(!confirm('حذف هذا الموعد نهائيًا؟'))return;S.appts=S.appts.filter(x=>x.id!==a.id);save();ui.modal=null;toast('حُذف الموعد');render()},
+  dopen(){const a=apOf(ui.modal.id);if(!a)return;a.st='up';a.note='';delete a.follow;save();ui.modal=null;toast('أُعيد فتح الموعد');render()},
+  dres(d){ui.modal={t:'apres',id:d.id,r:'',d:{note:'',ndate:'',ntime:'',follow:''}};drawModal()},
+  dr(d){ui.modal.r=d.r;drawModal()},
+  dresave(){const m=ui.modal,a=apOf(m.id),d=m.d,r=m.r,td=todayS();
+    if(!a)return;if(!r){toast('اختر النتيجة');return}
+    const note=(d.note||'').trim();
+    if(note.length<3){toast(r==='yes'?'اكتب ما تم الاتفاق عليه':r==='no'?'اكتب سبب عدم الاتفاق':'اكتب سبب التأجيل');const el=$('r-note');if(el)el.focus();return}
+    if(r==='post'&&(!d.ndate||d.ndate<td)){toast('اختر موعدًا جديدًا من اليوم فصاعدًا');return}
+    if(r==='no'&&d.follow&&d.follow<td){toast('موعد المتابعة يجب أن يكون من اليوم فصاعدًا');return}
+    const ns=nowS(),iso=ns.toISOString();
+    if(r==='post'){a.moves=[...(a.moves||[]),{from:a.date,fromT:a.time||'',to:d.ndate,at:iso,note}];a.date=d.ndate;if(d.ntime)a.time=d.ntime}
+    else{a.st=r;a.note=note;if(!a.at0)a.at0=iso;a.hist=[...(a.hist||[]),iso].slice(-12);
+      if(r==='no'&&d.follow){a.follow=d.follow;S.appts.push({id:'t'+(Date.now()+1),st:'up',adm:false,cr:iso,type:a.type,doc:a.doc,place:a.place||'',date:d.follow,time:'',phone:a.phone||'',purpose:'متابعة'+(a.purpose?': '+a.purpose:''),rep:a.rep||'',from:a.id})}}
+    save();ui.modal=null;toast(r==='post'?'تم تأجيل الموعد':'سُجّلت النتيجة');render()},
+  dhist(d){const a=apOf(d.id);if(a){ui.modal={t:'aphist',name:a.doc};drawModal()}},
+  dfs(d){ui.df.st=d.s;render()},
+  dfr(d){ui.df.rep=d.r;render()},
+  dfw(){ui.df.wk=null;render()},
+  dweek(d){ui.df={...ui.df,st:'all',q:'',wk:{k:d.k,w:+d.w}};ui.view='docs';render();window.scrollTo(0,0)},
+  dview(d){const a=apOf(d.id);ui.df={st:'all',rep:'all',q:a?a.doc:'',wk:null};ui.view='docs';render();window.scrollTo(0,0)}
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const f=A[t.dataset.act];if(f)f(t.dataset,t,e)});
 document.addEventListener('input',async e=>{
   const t=e.target,k=t.dataset.in;if(!k)return;
   if(k==='stock'||k==='delivered'){const v=t.value.replace(/\D/g,'');t.value=v;ui.draft[k][t.dataset.id]=v===''?'':+v;updSold(t.dataset.id);draftSave()}
   else if(k==='cfg'){const key=t.dataset.k;let v=t.value;if(['zoom','low','imgMax','imgQ'].includes(key))v=+v||0;S.cfg[key]=v;save();applyCfg();if(key==='zoom'&&$('zv'))$('zv').textContent=v;if(key==='imgQ'&&$('qv'))$('qv').textContent=v}
+  else if(k==='am'){ui.modal.d[t.dataset.k]=t.value;if(t.dataset.k==='type')drawModal()}
+  else if(k==='ar'){ui.modal.d[t.dataset.k]=t.value}
+  else if(k==='dq'){ui.df.q=t.value;const pos=t.selectionStart;const y=window.scrollY;render();const n=$('dq');if(n){n.focus();n.setSelectionRange(pos,pos)}window.scrollTo(0,y)}
   else if(k==='pinf'){ui.modal.v=t.value}
   else if(k==='pq'){ui.modal.q=t.value;const pos=t.selectionStart;drawModal();const n=$('pq');n.focus();n.setSelectionRange(pos,pos)}
   else if(k==='pcopy'&&t.value){const src=phOf(t.value);phOf(ui.visit.p).pids=[...src.pids];save();toast('نُسخت منتجات '+src.name);drawModal()}
@@ -685,7 +822,7 @@ function setStatus(){
   $('syncTx').textContent=!online?('غير متصل'+(n?` · ${n} تعديل بانتظار الإرسال`:'')):n>0?`جارٍ الحفظ… (${n})`:'متصل ومتزامن';
   $('syncBtn').hidden=false;
 }
-function flat(){const m={};m.cfg=JSON.stringify(S.cfg);S.products.forEach(p=>m['p|'+p.id]=JSON.stringify(p));S.pharmacies.forEach(h=>{const {pids,...rest}=h;m['h|'+h.id]=JSON.stringify(rest);m['l|'+h.id]=JSON.stringify(pids||[])});Object.keys(S.visits).forEach(k=>m['v|'+k]=JSON.stringify(S.visits[k]));Object.keys(S.drafts).forEach(k=>m['d|'+k]=JSON.stringify(S.drafts[k]));S.invoices.forEach(i=>m['i|'+i.id]=JSON.stringify(i));return m}
+function flat(){const m={};m.cfg=JSON.stringify(S.cfg);S.products.forEach(p=>m['p|'+p.id]=JSON.stringify(p));S.pharmacies.forEach(h=>{const {pids,...rest}=h;m['h|'+h.id]=JSON.stringify(rest);m['l|'+h.id]=JSON.stringify(pids||[])});Object.keys(S.visits).forEach(k=>m['v|'+k]=JSON.stringify(S.visits[k]));Object.keys(S.drafts).forEach(k=>m['d|'+k]=JSON.stringify(S.drafts[k]));S.invoices.forEach(i=>m['i|'+i.id]=JSON.stringify(i));S.appts.forEach(a=>m['t|'+a.id]=JSON.stringify(a));return m}
 function syncDiff(){
   const f=flat();
   for(const k in f){if(lastFlat[k]!==f[k]){if(f[k].includes('"data:'))continue;outbox[k]=f[k];lastFlat[k]=f[k]}}
@@ -720,6 +857,7 @@ function applyServer(data,force){
       else if(k.startsWith('v|'))delete S.visits[k.slice(2)];
       else if(k.startsWith('d|'))delete S.drafts[k.slice(2)];
       else if(k.startsWith('i|')){const id=k.slice(2);S.invoices=S.invoices.filter(p=>p.id!==id)}
+      else if(k.startsWith('t|')){const id=k.slice(2);S.appts=S.appts.filter(p=>p.id!==id)}
       changed=true;continue;
     }
     let v;try{v=JSON.parse(raw)}catch(e){continue}
@@ -731,6 +869,7 @@ function applyServer(data,force){
     else if(k.startsWith('v|'))S.visits[k.slice(2)]=v;
     else if(k.startsWith('d|'))S.drafts[k.slice(2)]=v;
     else if(k.startsWith('i|')){const i=S.invoices.findIndex(p=>p.id===v.id);i<0?S.invoices.push(v):S.invoices[i]=v}
+    else if(k.startsWith('t|')){const i=S.appts.findIndex(p=>p.id===v.id);i<0?S.appts.push(v):S.appts[i]=v}
     changed=true;
   }
   if(changed){S.products.sort((a,b)=>(a.o??0)-(b.o??0));try{localStorage.setItem(CACHE_KEY,JSON.stringify(S))}catch(e){}persist()}
@@ -751,7 +890,7 @@ async function pull(first){
     if(serverEmpty){lastFlat={};ch=applyServer(r.data)}
     else{
       const pend={};for(const k in outbox)if(outbox[k]!==null)pend[k]=outbox[k];
-      S={cfg:{...DEFCFG},products:[],pharmacies:[],visits:{},invoices:[],drafts:{}};lastFlat={};
+      S={cfg:{...DEFCFG},products:[],pharmacies:[],visits:{},invoices:[],drafts:{},appts:[]};lastFlat={};
       applyServer(r.data);applyServer(pend,true);ch=true;
     }
   }else ch=applyServer(r.data);lastT=r.now;setStatus();
