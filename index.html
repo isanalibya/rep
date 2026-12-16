@@ -378,6 +378,7 @@ function alerts(k,w,rows){
   return out.length?out.map(x=>`<div class="lrow">${x}</div>`).join(''):'<span class="mute">لا توجد تنبيهات.</span>';
 }
 
+function mPayDt(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>تعديل تاريخ الدفعة</h3><div class="field"><label for="pd-date">تاريخ الدفع (اليوم الذي دُفع فيه المبلغ)</label><input id="pd-date" type="date" data-in="pdt" value="${esc(m.date)}"></div><div class="rowflex" style="margin-top:.8rem"><button class="btn pri" data-act="paydtsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div>`}
 /* ---------- الأطباء والعيادات ---------- */
 const DAYN=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
 const DTYPE={doc:'طبيب',clin:'عيادة / مركز',ph:'صيدلية جديدة'};
@@ -513,7 +514,7 @@ function mPh(){
   <div class="rowflex"><button class="btn pri" data-act="hsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${m.id?'<button class="btn bad" data-act="hdel">حذف</button>':''}</div></div></div></div>`;
 }
 function mPin(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>دخول المدير</h3><div class="stack"><div class="field"><label for="pinf">كلمة السر</label><input id="pinf" type="password" autocomplete="current-password" data-in="pinf" value="${esc(m.v)}"></div><div class="mute" style="color:var(--bad)">${esc(m.err)}</div><div class="rowflex"><button class="btn pri" data-act="pinok">دخول</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`}
-function drawModal(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():m.t==='ap'?mAp():m.t==='apres'?mApRes():m.t==='aphist'?mApHist():mPh()}
+function drawModal(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():m.t==='ap'?mAp():m.t==='apres'?mApRes():m.t==='aphist'?mApHist():m.t==='paydt'?mPayDt():mPh()}
 
 /* ---------- الحسابات والفواتير ---------- */
 const today=()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
@@ -540,12 +541,20 @@ function debtCard(){
   const rows=accRows(),tot=rows.reduce((a,r)=>a+r.rem,0),top=rows.filter(r=>r.rem>0).slice(0,4);
   return `<div class="rowflex"><span class="mute">إجمالي المتبقي على كل الصيدليات</span><span class="sp"></span><b class="big" style="color:var(--bad)">${money(tot)}</b></div>`+(top.length?top.map(r=>`<button class="lrow btn" style="width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:start" data-act="accd" data-p="${r.P.id}"><b class="sp">${esc(r.P.name)}</b><span>${money(r.rem)}</span></button>`).join(''):'<div class="mute">لا توجد ديون.</div>');
 }
+const accMonth=()=>ui.accM||CUR;
+function monthPays(k){const o=[];S.invoices.forEach(i=>(i.payments||[]).forEach(p=>{if(String(p.date||'').startsWith(k))o.push({i,p})}));return o.sort((x,y)=>String(y.p.date).localeCompare(String(x.p.date)))}
+const sumP=L=>L.reduce((a,x)=>a+(+x.p.amount||0),0);
 function vAcc(){
-  const rows=accRows(),tot=rows.reduce((a,r)=>a+r.tot,0),rem=rows.reduce((a,r)=>a+r.rem,0);
-  const col=S.invoices.reduce((a,i)=>a+i.payments.filter(p=>p.date.startsWith(CUR)).reduce((b,p)=>b+(+p.amount||0),0),0);
+  const rows=accRows(),tot=rows.reduce((a,r)=>a+r.tot,0),rem=rows.reduce((a,r)=>a+r.rem,0),paidAll=S.invoices.reduce((a,i)=>a+invPaid(i),0);
+  const k=accMonth(),mp=monthPays(k),col=sumP(mp),oldPart=sumP(mp.filter(x=>String(x.i.date||'').slice(0,7)<k)),mc={};
+  mp.forEach(x=>{mc[x.i.ph]=(mc[x.i.ph]||0)+(+x.p.amount||0)});
   const unp=S.invoices.filter(i=>invRem(i)>0.001).length;
-  return `<h2>حسابات الصيدليات</h2><div class="kpis"><div class="kpi"><b style="color:var(--bad);font-size:1.25rem">${money(rem)}</b><span>إجمالي المتبقي (دين غير مسدد)</span></div><div class="kpi"><b style="font-size:1.25rem">${money(tot)}</b><span>إجمالي الفواتير</span></div><div class="kpi"><b style="color:var(--good);font-size:1.25rem">${money(col)}</b><span>المحصّل هذا الشهر</span></div><div class="kpi"><b>${unp}</b><span>فواتير مفتوحة</span></div></div>
-  <h3 style="margin-top:1.2rem">الصيدليات حسب المتبقي</h3><div class="stack">${rows.map(r=>`<button class="ph ${r.rem>0?(r.oldest>30?'miss':'cur'):'done'}" data-act="accd" data-p="${r.P.id}"><span class="dot"></span><span class="sp"><b>${esc(r.P.name)}</b><span class="mute">${r.open?r.open+' فواتير مفتوحة · أقدمها منذ '+r.oldest+' يومًا':'لا توجد ديون'}</span></span><span style="text-align:end"><b style="font-size:1.05rem">${money(r.rem)}</b><span class="mute" style="display:block">من ${money(r.tot)}</span></span></button>`).join('')}</div>`;
+  return `<h2>حسابات الصيدليات</h2><div class="kpis"><div class="kpi"><b style="color:var(--bad);font-size:1.25rem">${money(rem)}</b><span>إجمالي المتبقي (دين غير مسدد)</span></div><div class="kpi"><b style="font-size:1.25rem">${money(tot)}</b><span>إجمالي الفواتير</span></div><div class="kpi"><b style="color:var(--good);font-size:1.25rem">${money(paidAll)}</b><span>إجمالي المدفوع (كل الدفعات)</span></div><div class="kpi"><b>${unp}</b><span>فواتير مفتوحة</span></div></div>
+  <div class="card" style="margin-top:1rem"><div class="mnav" style="margin-bottom:.6rem"><button data-act="accm" data-d="1" aria-label="الشهر التالي" ${k>=CUR?'disabled':''}>›</button><b>${mLabel(k)} ${k===CUR?'<span class="pill">الحالي</span>':''}</b><button data-act="accm" data-d="-1" aria-label="الشهر السابق">‹</button></div>
+  <div class="rowflex"><span class="mute">ما دخل في هذا الشهر (حسب تاريخ الدفع)</span><span class="sp"></span><b class="big" style="color:var(--good)" id="colm">${money(col)}</b></div>
+  <div class="mute" style="margin:.2rem 0 .5rem">${mp.length} دفعة${oldPart>0?' · منها '+money(oldPart)+' على فواتير أقدم من هذا الشهر':''}</div>
+  ${mp.length?`<div class="stack">${mp.map(x=>{const P=phOf(x.i.ph);return `<div class="payl full" style="display:flex;gap:.5rem;align-items:center"><span>${esc(x.p.date)}</span><span class="sp"><b>${esc(P?P.name:'')}</b> · فاتورة ${esc(x.i.no)} · ${esc(x.p.method||'')}</span><b style="color:var(--ink)">${money(x.p.amount)}</b></div>`}).join('')}</div>`:'<div class="mute">لا توجد دفعات في هذا الشهر.</div>'}</div>
+  <h3 style="margin-top:1.2rem">الصيدليات حسب المتبقي</h3><div class="stack">${rows.map(r=>`<button class="ph ${r.rem>0?(r.oldest>30?'miss':'cur'):'done'}" data-act="accd" data-p="${r.P.id}"><span class="dot"></span><span class="sp"><b>${esc(r.P.name)}</b><span class="mute">${r.open?r.open+' فواتير مفتوحة · أقدمها منذ '+r.oldest+' يومًا':'لا توجد ديون'}${mc[r.P.id]?' · دُفع في الشهر '+money(mc[r.P.id]):''}</span></span><span style="text-align:end"><b style="font-size:1.05rem">${money(r.rem)}</b><span class="mute" style="display:block">من ${money(r.tot)}</span></span></button>`).join('')}</div>`;
 }
 function vAccD(){
   const P=phOf(ui.accP);if(!P){ui.view='acc';return vAcc()}
@@ -553,11 +562,11 @@ function vAccD(){
   const tot=inv.reduce((a,i)=>a+(+i.amount||0),0),paid=inv.reduce((a,i)=>a+invPaid(i),0),rem=inv.reduce((a,i)=>a+invRem(i),0);
   const back=ui.accFrom==='visit'&&ui.visit?'visit':'acc',adm=ui.role==='admin';
   return `<div class="vhead"><div class="rowflex"><button class="btn sm" data-act="view" data-v="${back}">رجوع ›</button><div class="sp"><b>${esc(P.name)}</b><div class="mute">${esc(P.city)} · الفواتير والدفعات</div></div><button class="btn pri sm" data-act="invedit" data-i="">+ فاتورة</button></div></div>
-  <div class="card" style="margin-bottom:.8rem"><div class="rowflex"><span class="mute">المتبقي كدين غير مسدد</span><span class="sp"></span><b class="big" style="color:${rem>0?'var(--bad)':'var(--good)'}">${money(rem)}</b></div><div class="bar" style="margin:.6rem 0 .3rem"><i style="width:${tot?paid/tot*100:0}%"></i></div><div class="rowflex mute"><span>مدفوع ${money(paid)}</span><span class="sp"></span><span>إجمالي الفواتير ${money(tot)}</span></div></div>
+  <div class="card" style="margin-bottom:.8rem"><div class="rowflex"><span class="mute">المتبقي كدين غير مسدد</span><span class="sp"></span><b class="big" style="color:${rem>0?'var(--bad)':'var(--good)'}">${money(rem)}</b></div><div class="bar" style="margin:.6rem 0 .3rem"><i style="width:${tot?paid/tot*100:0}%"></i></div><div class="rowflex mute"><span>إجمالي المدفوع ${money(paid)}</span><span class="sp"></span><span>إجمالي الفواتير ${money(tot)}</span></div><div class="rowflex mute" style="margin-top:.3rem"><span>دُفع في ${mLabel(accMonth())}: <b style="color:var(--ink)">${money(sumP(monthPays(accMonth()).filter(x=>x.i.ph===P.id)))}</b></span></div></div>
   <div class="stack">${inv.length?inv.map(i=>{const st=invSt(i),r=invRem(i),age=ageDays(i.date);return `<div class="inv"><button class="dthumb" data-act="vthumb" data-i="${i.id}" aria-label="عرض الفاتورة">${i.thumb?`<img src="${i.thumb}" alt="">`:'PDF'}</button>
   <div><div class="rowflex"><b>فاتورة ${esc(i.no)}</b><span class="pill ${st[1]}">${st[0]}</span>${r>0&&age>30?`<span class="pill bad">منذ ${age} يومًا</span>`:''}</div><div class="mute">${esc(i.date)} · ${esc(i.file||'بدون ملف مرفق')}</div></div>
-  <div class="full amts"><div><label>قيمة الفاتورة</label><b>${money(i.amount)}</b></div><div><label>المدفوع</label><b style="color:var(--good)">${money(invPaid(i))}</b></div><div><label>المتبقي</label><b style="color:${r>0?'var(--bad)':'var(--good)'}">${money(r)}</b></div></div>
-  ${i.payments.map(p=>`<div class="full payl"><span>${esc(p.date)} · ${esc(p.method)}</span><b style="color:var(--ink)">${money(p.amount)}</b>${p.note?`<span>${esc(p.note)}</span>`:''}${p.thumb?`<button class="btn sm" data-act="vthumb" data-i="${i.id}" data-p="${p.id}">الإيصال</button>`:''}<span class="sp"></span>${adm?`<button class="btn sm bad" data-act="paydel" data-i="${i.id}" data-p="${p.id}" aria-label="حذف الدفعة">✕</button>`:''}</div>`).join('')}
+  <div class="full amts"><div><label>قيمة الفاتورة</label><b>${money(i.amount)}</b></div><div><label>إجمالي المدفوع</label><b style="color:var(--good)">${money(invPaid(i))}</b></div><div><label>المتبقي</label><b style="color:${r>0?'var(--bad)':'var(--good)'}">${money(r)}</b></div></div>
+  ${i.payments.map(p=>`<div class="full payl"><span>${esc(p.date)} · ${esc(p.method)}</span><b style="color:var(--ink)">${money(p.amount)}</b>${p.note?`<span>${esc(p.note)}</span>`:''}${p.thumb?`<button class="btn sm" data-act="vthumb" data-i="${i.id}" data-p="${p.id}">الإيصال</button>`:''}<span class="sp"></span>${adm?`<button class="btn sm" data-act="paydt" data-i="${i.id}" data-p="${p.id}" aria-label="تعديل تاريخ الدفعة">📅</button><button class="btn sm bad" data-act="paydel" data-i="${i.id}" data-p="${p.id}" aria-label="حذف الدفعة">✕</button>`:''}</div>`).join('')}
   <div class="full rowflex">${r>0?`<button class="btn pri sm" data-act="payadd" data-i="${i.id}">تسجيل دفعة</button>`:''}${adm?`<button class="btn sm" data-act="invedit" data-i="${i.id}">تعديل الفاتورة</button>`:''}</div></div>`}).join(''):'<div class="card">لا توجد فواتير لهذه الصيدلية. اضغط "+ فاتورة".</div>'}</div>`;
 }
 /* قراءة الملف */
@@ -746,8 +755,18 @@ const A={
   paysave(){const m=ui.modal,d=m.d,inv=S.invoices.find(i=>i.id===m.i),amt=parseFloat(String(d.amount).replace(/,/g,'')),rem=invRem(inv);
     if(!(amt>0)){toast('اكتب مبلغ الدفعة');return}
     if(amt>rem+0.001){toast('المبلغ أكبر من المتبقي ('+money(rem)+')');return}
-    inv.payments.push({id:'y'+Date.now(),date:d.date||today(),amount:amt,method:d.method,note:d.note,thumb:d.thumb||'',file:d.file||''});
+    const dd=d.date||today();
+    if(dd>today()){toast('تاريخ الدفع لا يمكن أن يكون في المستقبل');return}
+    if(inv.date&&dd<inv.date){toast('تاريخ الدفع قبل تاريخ الفاتورة ('+inv.date+')');return}
+    inv.payments.push({id:'y'+Date.now(),date:dd,amount:amt,method:d.method,note:d.note,thumb:d.thumb||'',file:d.file||''});
     save();ui.modal=null;toast('سُجلت الدفعة، المتبقي على الفاتورة '+money(invRem(inv)));render()},
+  accm(d){const n=shiftM(accMonth(),+d.d);if(n>CUR)return;ui.accM=n;render()},
+  paydt(d){const i=S.invoices.find(x=>x.id===d.i),p=i&&i.payments.find(x=>x.id===d.p);if(!p)return;ui.modal={t:'paydt',i:d.i,p:d.p,date:p.date||today()};drawModal()},
+  paydtsave(){const m=ui.modal,i=S.invoices.find(x=>x.id===m.i),p=i&&i.payments.find(x=>x.id===m.p);if(!p)return;
+    if(!m.date){toast('اختر التاريخ');return}
+    if(m.date>today()){toast('تاريخ الدفع لا يمكن أن يكون في المستقبل');return}
+    if(i.date&&m.date<i.date){toast('تاريخ الدفع قبل تاريخ الفاتورة ('+i.date+')');return}
+    p.date=m.date;save();ui.modal=null;toast('عُدّل تاريخ الدفعة');render()},
   paydel(d){const i=S.invoices.find(x=>x.id===d.i);i.payments=i.payments.filter(p=>p.id!==d.p);save();toast('حُذفت الدفعة');render()},
   vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};drawModal()},
   dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',rep:ui.role==='admin'?'':myRep}};drawModal()},
@@ -789,6 +808,7 @@ document.addEventListener('input',async e=>{
   else if(k==='cfg'){const key=t.dataset.k;let v=t.value;if(['zoom','low','imgMax','imgQ'].includes(key))v=+v||0;S.cfg[key]=v;save();applyCfg();if(key==='zoom'&&$('zv'))$('zv').textContent=v;if(key==='imgQ'&&$('qv'))$('qv').textContent=v}
   else if(k==='am'){ui.modal.d[t.dataset.k]=t.value;if(t.dataset.k==='type')drawModal()}
   else if(k==='ar'){ui.modal.d[t.dataset.k]=t.value}
+  else if(k==='pdt'){ui.modal.date=t.value}
   else if(k==='dq'){ui.df.q=t.value;const pos=t.selectionStart;const y=window.scrollY;render();const n=$('dq');if(n){n.focus();n.setSelectionRange(pos,pos)}window.scrollTo(0,y)}
   else if(k==='pinf'){ui.modal.v=t.value}
   else if(k==='pq'){ui.modal.q=t.value;const pos=t.selectionStart;drawModal();const n=$('pq');n.focus();n.setSelectionRange(pos,pos)}
