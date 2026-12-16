@@ -178,6 +178,17 @@ const wState=(k,w)=>k>CUR?'fut':k<CUR?'past':w>CURW?'fut':w===CURW?'cur':'past';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const vk=(p,k,w)=>p+'|'+k+'|'+w;
+let srvOff=0;
+const nowS=()=>new Date(Date.now()+srvOff);
+const p2=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate());
+const hm=d=>p2(d.getHours())+':'+p2(d.getMinutes());
+const wEnd=(k,w)=>k+'-'+p2(w===5?daysIn(k):w*7);
+function lateOf(v,k,w){if(!v||!v.at0)return null;const end=wEnd(k,w),f=new Date(v.at0),h=v.hist&&v.hist.length?new Date(v.hist[v.hist.length-1]):f;return{f,l:h,lateF:ymd(f)>end,lateL:ymd(h)>end,n:(v.hist||[]).length}}
+const fmtD=d=>ymd(d)+' '+hm(d);
+function visitAudit(p,k,w){const v=S.visits[vk(p,k,w)],a=lateOf(v,k,w);if(!a)return '';const bad=a.lateF||a.lateL;
+  return `<div class="card" style="margin-top:.5rem;padding:.6rem .8rem;${bad?'border-color:var(--bad)':''}"><div class="mute">أُدخلت: ${fmtD(a.f)}${a.n>1?` · آخر تعديل: ${fmtD(a.l)} (${a.n} حفظ)`:''}</div>${bad?`<div style="color:var(--bad);font-size:.85rem;font-weight:700">⚠ ${a.lateF?'أُدخلت بعد انتهاء أسبوعها (آخر يوم في الأسبوع '+wEnd(k,w).slice(8)+')':'عُدّلت بعد انتهاء أسبوعها'}</div>`:''}</div>`}
+function lateList(){const out=[];Object.keys(S.visits).forEach(key=>{const a=key.split('|');if(a.length!==3)return;const P=phOf(a[0]);if(!P)return;const L=lateOf(S.visits[key],a[1],+a[2]);if(L&&(L.lateF||L.lateL))out.push({P,k:a[1],w:+a[2],L})});return out.sort((x,y)=>y.L.l-x.L.l).slice(0,15)}
 const ordOf=(k,w)=>parseInt(k.replace('-',''))*10+w;
 const firstOrd=P=>{let m=Infinity;Object.keys(S.visits).forEach(key=>{const a=key.split('|');if(a[0]===P.id)m=Math.min(m,ordOf(a[1],+a[2]))});if(m===Infinity){const t=+String(P.id).slice(1);if(t>1e12){const d=new Date(t);m=ordOf(mk(d.getFullYear(),d.getMonth()),weekOf(d.getDate()))}else m=0}return m};
 const missedAt=(P,k,w,f)=>!S.visits[vk(P.id,k,w)]&&ordOf(k,w)>(f!==undefined?f:firstOrd(P));
@@ -275,7 +286,7 @@ function vCal(){
   const rows=S.pharmacies.map(P=>`<tr><td><b>${esc(P.name)}</b><div class="mute">${esc(P.city)}</div></td>${[...Array(nw)].map((_,i)=>{
     const w=i+1,v=S.visits[vk(P.id,k,w)],st=wState(k,w);
     let cls,txt;
-    if(v){cls='done';txt='✓ '+v.date.slice(8)}
+    if(v){cls='done';txt='✓ '+v.date.slice(8);const a=ui.role==='admin'?lateOf(v,k,w):null;if(a&&(a.lateF||a.lateL))txt+=' ⚠'}
     else if(st==='past'){const mm=w!==5&&missedAt(P,k,w);cls=mm?'miss':'opt';txt=mm?'فائتة':'—'}
     else if(st==='cur'){cls='cur';txt='هذا الأسبوع'}
     else {cls='fut';txt='قادمة'}
@@ -303,7 +314,7 @@ function vVisit(){
   const cats=[...new Set(ids.map(id=>prod(id).cat))];
   const body=cats.map(c=>`<h3 style="margin-top:.9rem">${c}</h3><div class="stack">${ids.filter(id=>prod(id).cat===c).map(id=>item(id,pv,ro)).join('')}</div>`).join('');
   return `<div class="vhead"><div class="rowflex"><button class="btn sm" data-act="view" data-v="${ui.role==='admin'?'cal':'home'}">رجوع ›</button><div class="sp"><b>${esc(P.name)}</b><div class="mute">الأسبوع ${w} · ${wRange(k,w)} ${MONTHS[+k.slice(5)-1]}</div></div><button class="btn sm" data-act="accd" data-p="${p}">الحساب</button>${ro?'':`<button class="btn sm" data-act="picker">منتجات الصيدلية (${ids.length})</button>`}</div>
-  ${pv?'':'<div class="mute" style="margin-top:.4rem">هذه أول زيارة مسجلة: سجّل المخزون فقط، ويبدأ حساب المباع من الزيارة التالية.</div>'}</div>
+  ${pv?'':'<div class="mute" style="margin-top:.4rem">هذه أول زيارة مسجلة: سجّل المخزون فقط، ويبدأ حساب المباع من الزيارة التالية.</div>'}${ui.role==='admin'?visitAudit(p,k,w):''}</div>
   ${ids.length?body:'<div class="card">لم تُختر منتجات لهذه الصيدلية بعد. اضغط "منتجات الصيدلية".</div>'}`;
 }
 function item(id,pv,ro){
@@ -343,6 +354,7 @@ function vDash(){
   return `<h2>لوحة المتابعة</h2><div class="chips" style="margin-bottom:.8rem">${[...Array(CURW)].map((_,i)=>`<button class="chip ${w===i+1?'on':''}" data-act="week" data-w="${i+1}">الأسبوع ${i+1} · ${wRange(k,i+1)}</button>`).join('')}</div>
   <div class="kpis"><div class="kpi"><b>${done}/${rows.length}</b><span>زيارات منجزة</span></div><div class="kpi"><b>${tsold}</b><span>وحدة مباعة</span></div><div class="kpi"><b style="color:var(--bad)">${tz}</b><span>صنف نفد</span></div><div class="kpi"><b style="color:var(--warn)">${tl}</b><span>مخزون منخفض (≤ ${S.cfg.low})</span></div></div>
   <h3 style="margin-top:1.2rem">الديون غير المسددة</h3><div class="card">${debtCard()}</div>
+  ${(()=>{const L=lateList();return L.length?`<h3 style="margin-top:1.2rem">⚠ زيارات أُدخلت أو عُدّلت بعد انتهاء أسبوعها</h3><div class="card stack">${L.map(x=>`<button class="ph miss" data-act="open" data-p="${x.P.id}" data-k="${x.k}" data-w="${x.w}"><span class="dot"></span><span class="sp"><b>${esc(x.P.name)}</b><span class="mute">الأسبوع ${x.w} (${wRange(x.k,x.w)} ${MONTHS[+x.k.slice(5)-1]}) · ${x.L.lateF?'أُدخلت':'عُدّلت'} ${fmtD(x.L.lateF?x.L.f:x.L.l)}</span></span></button>`).join('')}</div>`:''})()}
   <h3 style="margin-top:1.2rem">المباع لكل صيدلية</h3><div class="card stack">${rows.map(r=>`<div><div class="rowflex"><b>${esc(r.P.name)}</b><span class="sp"></span>${r.live?'<span class="pill warn">جارية</span>':''}${r.v?`<span class="mute">مخزون ${r.stock}</span><b>${r.sold}</b>`:'<span class="pill bad">لم تُزر</span>'}</div><div class="bar" style="margin-top:.25rem"><i style="width:${r.sold/max*100}%"></i></div></div>`).join('')}</div>
   <h3 style="margin-top:1.2rem">تنبيهات</h3><div class="card">${alerts(k,w,rows)}</div>`;
 }
@@ -593,7 +605,7 @@ const A={
   step(d){const {k}=ui.visit;if(k<CUR)return;const dr=ui.draft;const v=Math.max(0,(+dr.stock[d.id]||0)+(+d.d));dr.stock[d.id]=v;draftSave();const inp=document.querySelector(`input[data-in="stock"][data-id="${d.id}"]`);if(inp)inp.value=v;updSold(d.id)},
   savev(){const {p,k,w}=ui.visit,P=phOf(p);const miss=P.pids.filter(id=>prod(id)&&(ui.draft.stock[id]===''||ui.draft.stock[id]==null));if(miss.length){toast('أدخل مخزون '+miss.length+' أصناف قبل الإنهاء');return}
     const d=ui.draft;if(!d.date)d.date=new Date().toISOString().slice(0,10);
-    d.date=k+'-'+(S.visits[vk(p,k,w)]?S.visits[vk(p,k,w)].date.slice(8):String(NOW.getDate()).padStart(2,'0'));
+    const ns=nowS(),iso=ns.toISOString();d.date=ymd(ns);if(!d.at0)d.at0=iso;d.hist=[...(d.hist||[]),iso].slice(-12);
     clearTimeout(draftSave.t);S.visits[vk(p,k,w)]=d;delete S.drafts[vk(p,k,w)];save();toast('تم حفظ الزيارة');ui.view=ui.role==='admin'?'cal':'home';render();window.scrollTo(0,0)},
   picker(){ui.modal={t:'picker',q:'',cat:''};drawModal()},
   pcat(d){ui.modal.cat=d.c;drawModal()},
@@ -731,7 +743,7 @@ function softRender(){
 }
 async function pull(first){
   const r=await (await fetch(API+'?action=since&t='+(first?0:Math.max(0,lastT-4000)))).json();
-  if(!r.ok)throw new Error(r.error||'pull');
+  if(!r.ok)throw new Error(r.error||'pull');if(r.now)srvOff=r.now-Date.now();
   online=true;
   let ch=false;
   if(first){
