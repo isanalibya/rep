@@ -206,6 +206,8 @@ if(!S||!S.cfg)S=API?prodSeed():seed();
 if(!S.invoices)S.invoices=API?[]:seedInv(S.pharmacies);
 if(!S.drafts)S.drafts={};
 S.products.forEach((p,i)=>{if(p.o==null)p.o=i});
+const IMGFIX={};CATALOG.forEach(p=>{if(p.img)IMGFIX[p.img.split('/').pop()]=p.img});
+S.products.forEach(p=>{if(p.img&&/^img\//.test(p.img)){const f=IMGFIX[p.img.slice(4)];if(f)p.img=f}});
 function save(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(S))}catch(e){toast('تعذر الحفظ على هذا الجهاز. الصور كبيرة، قلّل حجمها.')}if(API){syncDiff();clearTimeout(save.t);save.t=setTimeout(offload,900)}}
 let pinOk=false;
 const ui={role:'rep',view:'home',month:CUR,week:CURW,visit:null,draft:null,adm:'text',modal:null};
