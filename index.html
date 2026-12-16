@@ -178,6 +178,9 @@ const wState=(k,w)=>k>CUR?'fut':k<CUR?'past':w>CURW?'fut':w===CURW?'cur':'past';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const vk=(p,k,w)=>p+'|'+k+'|'+w;
+const ordOf=(k,w)=>parseInt(k.replace('-',''))*10+w;
+const firstOrd=P=>{let m=Infinity;Object.keys(S.visits).forEach(key=>{const a=key.split('|');if(a[0]===P.id)m=Math.min(m,ordOf(a[1],+a[2]))});if(m===Infinity){const t=+String(P.id).slice(1);if(t>1e12){const d=new Date(t);m=ordOf(mk(d.getFullYear(),d.getMonth()),weekOf(d.getDate()))}else m=0}return m};
+const missedAt=(P,k,w,f)=>!S.visits[vk(P.id,k,w)]&&ordOf(k,w)>(f!==undefined?f:firstOrd(P));
 
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 const COLORS=['#9fd3cc','#f0c9a8','#c9d8f0','#f2d6e0','#d9e8b8','#e8dcb0'];
@@ -253,13 +256,13 @@ function vHome(){
   const k=CUR,w=CURW;
   const done=S.pharmacies.filter(P=>S.visits[vk(P.id,k,w)]).length;
   const tot=S.pharmacies.length;
-  const missed=S.pharmacies.filter(P=>{for(let x=1;x<w;x++)if(!S.visits[vk(P.id,k,x)])return true;return false}).length;
+  const missed=S.pharmacies.filter(P=>{const f=firstOrd(P);for(let x=1;x<w;x++)if(missedAt(P,k,x,f))return true;return false}).length;
   const list=[...S.pharmacies].sort((a,b)=>!!S.visits[vk(a.id,k,w)]-!!S.visits[vk(b.id,k,w)]);
   return `<h2>الأسبوع ${w} · ${wRange(k,w)} ${MONTHS[+k.slice(5)-1]}</h2>
   <div class="card" style="margin-bottom:.8rem"><div class="rowflex"><b>تمت ${done} من ${tot} زيارات</b><span class="sp"></span>${missed?`<span class="pill bad">${missed} صيدليات فاتها أسبوع</span>`:'<span class="pill good">لا توجد زيارات فائتة</span>'}</div><div class="bar" style="margin-top:.6rem"><i style="width:${tot?done/tot*100:0}%"></i></div></div>
   <div class="stack">${list.map(P=>{
     const v=S.visits[vk(P.id,k,w)];
-    const miss=[...Array(w-1)].some((_,i)=>!S.visits[vk(P.id,k,i+1)]);
+    const miss=[...Array(w-1)].some((_,i)=>missedAt(P,k,i+1));
     const live=!v&&S.drafts[vk(P.id,k,w)],cls=v?'done':miss?'miss':'cur';
     const zero=v?P.pids.filter(id=>+v.stock[id]===0).length:0;
     return `<button class="ph ${cls}" data-act="open" data-p="${P.id}" data-k="${k}" data-w="${w}"><span class="dot"></span><span class="sp"><b>${esc(P.name)}</b><span class="mute">${esc(P.city)} · ${P.pids.length} صنفًا</span></span>${live?'<span class="pill warn">جارية</span>':''}${v?`<span class="pill good">تمت ${v.date.slice(8)}</span>${zero?`<span class="pill bad">${zero} نفد</span>`:''}`:`<span class="pill ${miss?'bad':'warn'}">${miss?'عليها زيارة فائتة':'بانتظار الزيارة'}</span>`}</button>`}).join('')}</div>`;
@@ -273,7 +276,7 @@ function vCal(){
     const w=i+1,v=S.visits[vk(P.id,k,w)],st=wState(k,w);
     let cls,txt;
     if(v){cls='done';txt='✓ '+v.date.slice(8)}
-    else if(st==='past'){cls=w===5?'opt':'miss';txt=w===5?'—':'فائتة'}
+    else if(st==='past'){const mm=w!==5&&missedAt(P,k,w);cls=mm?'miss':'opt';txt=mm?'فائتة':'—'}
     else if(st==='cur'){cls='cur';txt='هذا الأسبوع'}
     else {cls='fut';txt='قادمة'}
     const can=v||st==='past'||st==='cur';
@@ -480,26 +483,27 @@ function mInv(){
   <div class="field"><label for="i-no">رقم الفاتورة</label><input id="i-no" data-in="invm" data-k="no" value="${esc(d.no)}"></div>
   <div class="field"><label for="i-date">تاريخ الفاتورة</label><input id="i-date" type="date" data-in="invm" data-k="date" value="${esc(d.date)}"></div>
   <div class="field"><label for="i-amt">قيمة الفاتورة (د.ل)</label><input id="i-amt" inputmode="decimal" data-in="invm" data-k="amount" value="${esc(d.amount)}"></div>
-  <div class="field"><label>بنود الفاتورة (اختياري)</label><button class="btn" data-act="invitems">${(()=>{const it=d.items||{},ks=Object.keys(it).filter(k=>+it[k]>0);return ks.length?'بنود الفاتورة: '+ks.length+' أصناف · '+ks.reduce((a,k)=>a+(+it[k]),0)+' قطعة':'+ إضافة بنود الفاتورة'})()}</button><div class="mute">تُضاف المنتجات لقائمة الصيدلية، وتُسجَّل الكميات "سُلّم اليوم" في زيارة هذا الأسبوع.</div></div>
+  <div class="field"><label>بنود الفاتورة (اختياري)</label><button class="btn" data-act="invitems">${(()=>{const it=d.items||{},ks=Object.keys(it),q=ks.reduce((a,k)=>a+(+it[k]||0),0);return ks.length?'بنود الفاتورة: '+ks.length+' أصناف'+(q?' · '+q+' قطعة':''):'+ إضافة بنود الفاتورة'})()}</button><div class="mute">تُضاف المنتجات المحددة لقائمة هذه الصيدلية. الكمية اختيارية: إن كتبتها تُسجَّل "سُلّم اليوم"، وإن تركتها فارغة يكتب المندوب المخزون بنفسه.</div></div>
   <div class="rowflex"><button class="btn pri" data-act="invsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${m.id?'<button class="btn bad" data-act="invdel">حذف الفاتورة</button>':''}</div></div></div></div>`;
 }
 function mInvItems(){
-  const m=ui.modal,it=m.d.items||{},q=(m.q||'').trim().toLowerCase();
-  const list=[...S.products].sort((a,b)=>a.o-b.o).filter(p=>!q||p.name.toLowerCase().includes(q)||(INV_ALIAS[p.id]||[]).some(x=>x.toLowerCase().includes(q))).filter(p=>!m.only||+it[p.id]>0);
-  const n=Object.keys(it).filter(k=>+it[k]>0).length;
-  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">بنود الفاتورة · ${n} أصناف</b><button class="btn pri sm" data-act="iback">تم</button></div>
+  const m=ui.modal,it=m.d.items||{},sel=id=>it[id]!==undefined,q=(m.q||'').trim().toLowerCase();
+  const list=[...S.products].sort((a,b)=>a.o-b.o).filter(p=>!q||p.name.toLowerCase().includes(q)||(INV_ALIAS[p.id]||[]).some(x=>x.toLowerCase().includes(q))).filter(p=>!m.only||sel(p.id));
+  const n=Object.keys(it).length;
+  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">اضغط على المنتج لتحديده · <span id="icnt">${n}</span> محدد</b><button class="btn pri sm" data-act="iback">تم</button></div>
   <div class="rowflex" style="margin:.6rem 0"><input id="pq" class="num sp" style="text-align:start" placeholder="ابحث باسم المنتج أو كما هو مكتوب في الفاتورة" data-in="pq" value="${esc(m.q||'')}"><button class="chip ${m.only?'on':''}" data-act="ionly">المحددة فقط</button></div>
-  <div class="stack">${list.map(p=>`<div class="item" data-id="${p.id}" style="grid-template-columns:3.6rem 1fr 5.5rem"><div class="pimg">${pimg(p)}</div><div><b>${esc(p.name)}</b><div class="mute">${esc(p.size)}</div></div><input class="num" inputmode="numeric" data-in="iq" data-id="${p.id}" value="${+it[p.id]>0?it[p.id]:''}" placeholder="الكمية"></div>`).join('')||'<div class="card">لا نتائج</div>'}</div>
+  <div class="stack">${list.map(p=>`<div class="item" data-id="${p.id}" style="grid-template-columns:3.6rem 1fr 5.5rem;${sel(p.id)?'border-color:var(--brand);background:var(--tint)':''}"><div class="pimg" data-act="itog" data-id="${p.id}">${pimg(p)}</div><div data-act="itog" data-id="${p.id}" style="cursor:pointer"><b>${sel(p.id)?'✓ ':''}${esc(p.name)}</b><div class="mute">${esc(p.size)}</div></div><input class="num" inputmode="numeric" data-in="iq" data-id="${p.id}" value="${+it[p.id]>0?it[p.id]:''}" placeholder="الكمية (اختياري)"></div>`).join('')||'<div class="card">لا نتائج</div>'}</div>
   <div class="rowflex" style="margin-top:.8rem"><button class="btn pri" data-act="iback">تم</button></div></div></div>`;
 }
 function applyItems(phId,items,old){
   const P=phOf(phId);if(!P)return;const key=vk(phId,CUR,CURW);
+  Object.keys(items||{}).forEach(id=>{if(prod(id)&&!P.pids.includes(id))P.pids.push(id)});
+  const live=ui.visit&&ui.visit.p===phId&&ui.visit.k===CUR&&ui.visit.w===CURW&&ui.draft?ui.draft:null;
+  const bump=(t,id,dl)=>{t.delivered[id]=Math.max(0,(+t.delivered[id]||0)+dl);if(t.stock[id]!==''&&t.stock[id]!=null)t.stock[id]=Math.max(0,+t.stock[id]+dl)};
   new Set([...Object.keys(items||{}),...Object.keys(old||{})]).forEach(id=>{
     const dl=(+(items||{})[id]||0)-(+(old||{})[id]||0);if(!dl||!prod(id))return;
-    if(dl>0&&!P.pids.includes(id))P.pids.push(id);
     let t=S.visits[key]||S.drafts[key];if(!t)t=S.drafts[key]={date:'',stock:{},delivered:{},sold:{},t:Date.now()};
-    t.delivered[id]=Math.max(0,(+t.delivered[id]||0)+dl);
-    if(t.stock[id]!==''&&t.stock[id]!=null)t.stock[id]=Math.max(0,+t.stock[id]+dl)});
+    if(live&&live!==t){bump(live,id,dl);t.delivered[id]=live.delivered[id];t.stock[id]=live.stock[id]}else bump(t,id,dl)});
 }
 function mPay(){
   const m=ui.modal,d=m.d,inv=S.invoices.find(i=>i.id===m.i),rem=invRem(inv);
@@ -520,7 +524,7 @@ function render(){
   applyCfg();nav();
   const v=ui.view;
   $('app').innerHTML=v==='home'?vHome():v==='cal'?vCal():v==='visit'?vVisit():v==='dash'?vDash():v==='acc'?vAcc():v==='accd'?vAccD():vAdmin();
-  if(API&&ui.role==='rep'&&v==='home')$('app').insertAdjacentHTML('beforeend','<div style="text-align:center;margin:1.6rem 0 .4rem"><button class="lnk" data-act="mgr">دخول المدير</button></div>');
+  if(API&&ui.role==='rep'&&v==='home')$('app').insertAdjacentHTML('beforeend','<div style="text-align:center;margin:1.6rem 0 .4rem"><button class="lnk" data-act="mgr" aria-label="الإعدادات" style="opacity:.5">⚙</button></div>');
   vFoot();drawModal();
 }
 
@@ -590,7 +594,7 @@ const A={
   savev(){const {p,k,w}=ui.visit,P=phOf(p);const miss=P.pids.filter(id=>prod(id)&&(ui.draft.stock[id]===''||ui.draft.stock[id]==null));if(miss.length){toast('أدخل مخزون '+miss.length+' أصناف قبل الإنهاء');return}
     const d=ui.draft;if(!d.date)d.date=new Date().toISOString().slice(0,10);
     d.date=k+'-'+(S.visits[vk(p,k,w)]?S.visits[vk(p,k,w)].date.slice(8):String(NOW.getDate()).padStart(2,'0'));
-    S.visits[vk(p,k,w)]=d;delete S.drafts[vk(p,k,w)];save();toast('تم حفظ الزيارة');ui.view=ui.role==='admin'?'cal':'home';render();window.scrollTo(0,0)},
+    clearTimeout(draftSave.t);S.visits[vk(p,k,w)]=d;delete S.drafts[vk(p,k,w)];save();toast('تم حفظ الزيارة');ui.view=ui.role==='admin'?'cal':'home';render();window.scrollTo(0,0)},
   picker(){ui.modal={t:'picker',q:'',cat:''};drawModal()},
   pcat(d){ui.modal.cat=d.c;drawModal()},
   ptog(d){const P=phOf(ui.visit.p);const i=P.pids.indexOf(d.id);i<0?P.pids.push(d.id):P.pids.splice(i,1);save();drawModal()},
@@ -603,10 +607,10 @@ const A={
   phedit(d){const p=d.id?phOf(d.id):{name:'',city:''};ui.modal={t:'ph',id:d.id,d:{name:p.name,city:p.city}};drawModal()},
   hsave(){const m=ui.modal,d=m.d;if(!d.name.trim()){toast('اكتب اسم الصيدلية');return}if(m.id)Object.assign(phOf(m.id),d);else S.pharmacies.push({id:'h'+Date.now(),name:d.name,city:d.city,pids:[]});save();ui.modal=null;render()},
   hdel(){const id=ui.modal.id;S.pharmacies=S.pharmacies.filter(p=>p.id!==id);save();ui.modal=null;render()},
-  impph(){if(!confirm('سيُضاف لكل صيدلية منتجاتها ومخزونها الابتدائي من الفواتير. المتابعة؟'))return;const bk=shiftM(CUR,-1),bw=weeksIn(bk);let a=0,u=0;
+  impph(){if(!confirm('سيُضاف لكل صيدلية منتجاتها ومخزونها الابتدائي من الفواتير. المتابعة؟'))return;const bk=CURW>1?CUR:shiftM(CUR,-1),bw=CURW>1?CURW-1:weeksIn(bk);let a=0,u=0;
     IMPORT_PH.forEach((x,i)=>{let P=S.pharmacies.find(h=>h.name===x.name);if(!P){P={id:'h'+(Date.now()+i),name:x.name,city:'',pids:[]};S.pharmacies.push(P);a++}else u++;
       P.pids=x.pids.filter(id=>prod(id));const key=vk(P.id,bk,bw);
-      if(!S.visits[key]){const stock={};P.pids.forEach(id=>stock[id]=x.stock[id]||0);S.visits[key]={date:bk+'-28',stock,delivered:{},sold:{}}}});
+      if(!S.visits[key]){const stock={};P.pids.forEach(id=>stock[id]=x.stock[id]||0);S.visits[key]={date:bk+'-'+String(Math.min((bw-1)*7+3,daysIn(bk))).padStart(2,'0'),stock,delivered:{},sold:{}}}});
     save();toast('تم: '+a+' صيدليات جديدة، '+u+' محدّثة');render()},
   backup(){const t=JSON.stringify(S);const done=()=>toast('تم نسخ البيانات');try{navigator.clipboard.writeText(t).then(done,()=>toast('تعذر النسخ من هذه الصفحة'))}catch(e){toast('تعذر النسخ من هذه الصفحة')}},
   reset(){if(API){toast('غير متاح في النسخة المتصلة حمايةً للبيانات');return}S=seed();save();toast('أُعيدت البيانات التجريبية');render()},
@@ -614,9 +618,10 @@ const A={
   invedit(d){const i=d.i?S.invoices.find(x=>x.id===d.i):null;ui.modal={t:'inv',id:d.i,msg:'',d:i?{no:i.no,date:i.date,amount:String(i.amount),file:i.file||'',thumb:i.thumb||'',items:{...(i.items||{})}}:{no:'',date:today(),amount:'',file:'',thumb:'',items:{}}};drawModal()},
   invitems(){const m=ui.modal;ui.modal={t:'invitems',parent:m,d:m.d,q:'',only:false};drawModal()},
   iback(){ui.modal=ui.modal.parent;drawModal()},
+  itog(d){const it=ui.modal.d.items=ui.modal.d.items||{};if(it[d.id]!==undefined)delete it[d.id];else it[d.id]=0;drawModal()},
   ionly(){ui.modal.only=!ui.modal.only;drawModal()},
   invsave(){const m=ui.modal,d=m.d,amt=parseFloat(String(d.amount).replace(/,/g,''));if(!d.no.trim()||!(amt>0)){toast('اكتب رقم الفاتورة وقيمتها');return}
-    const items={};Object.keys(d.items||{}).forEach(k=>{if(+d.items[k]>0)items[k]=+d.items[k]});
+    const items={};Object.keys(d.items||{}).forEach(k=>{items[k]=+d.items[k]||0});
     const rec={no:d.no.trim(),date:d.date||today(),amount:amt,file:d.file||'',thumb:d.thumb||'',items};
     if(m.id){const iv=S.invoices.find(i=>i.id===m.id);applyItems(iv.ph,items,iv.applied||{});Object.assign(iv,rec,{applied:items})}else{applyItems(ui.accP,items,{});S.invoices.push({id:'i'+Date.now(),ph:ui.accP,payments:[],...rec,applied:items})}
     save();ui.modal=null;toast('تم حفظ الفاتورة');render()},
@@ -639,7 +644,7 @@ document.addEventListener('input',async e=>{
   else if(k==='pinf'){ui.modal.v=t.value}
   else if(k==='pq'){ui.modal.q=t.value;const pos=t.selectionStart;drawModal();const n=$('pq');n.focus();n.setSelectionRange(pos,pos)}
   else if(k==='pcopy'&&t.value){const src=phOf(t.value);phOf(ui.visit.p).pids=[...src.pids];save();toast('نُسخت منتجات '+src.name);drawModal()}
-  else if(k==='iq'){const v=t.value.replace(/\D/g,'');t.value=v;(ui.modal.d.items=ui.modal.d.items||{})[t.dataset.id]=v===''?0:+v}
+  else if(k==='iq'){const v=t.value.replace(/\D/g,'');t.value=v;(ui.modal.d.items=ui.modal.d.items||{})[t.dataset.id]=v===''?0:+v;const row=t.closest('.item');if(row){row.style.borderColor='var(--brand)';row.style.background='var(--tint)';const bb=row.querySelector('b');if(bb&&!bb.textContent.startsWith('✓'))bb.textContent='✓ '+bb.textContent}const ic=$('icnt');if(ic)ic.textContent=Object.keys(ui.modal.d.items).length}
   else if(k==='pm'||k==='hm'||k==='invm'||k==='paym'){ui.modal.d[t.dataset.k]=t.value}
   else if((k==='invfile'||k==='payfile')&&t.files[0]){
     const m=ui.modal,pre=k==='invfile'?'i':'p',msgEl=$(pre+'msg');msgEl.textContent='جارٍ قراءة الملف…';
