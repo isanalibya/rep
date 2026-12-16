@@ -231,7 +231,10 @@ const IMGFIX={};CATALOG.forEach(p=>{if(p.img)IMGFIX[p.img.split('/').pop()]=p.im
 S.products.forEach(p=>{if(p.img&&/^img\//.test(p.img)){const f=IMGFIX[p.img.slice(4)];if(f)p.img=f}});
 function save(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(S))}catch(e){toast('تعذر الحفظ على هذا الجهاز. الصور كبيرة، قلّل حجمها.')}if(API){syncDiff();clearTimeout(save.t);save.t=setTimeout(offload,900)}}
 let pinOk=false;
-const ui={role:'rep',view:'home',month:CUR,week:CURW,visit:null,draft:null,adm:'text',modal:null,df:{st:'up',rep:'me',q:'',wk:null}};
+const RGN={e:'الشرق',w:'الغرب'},RGK='isanaRegion',RPK='isanaRP';
+let myRegion='',rpin='',halted=false;try{myRegion=localStorage.getItem(RGK)||'';rpin=localStorage.getItem(RPK)||''}catch(e){}
+const rgOf=P=>P&&P.region==='e'?'e':'w';
+const ui={rg:'all',rpst:null,role:'rep',view:API&&!rpin?'login':'home',month:CUR,week:CURW,visit:null,draft:null,adm:'text',modal:null,df:{st:'up',rep:'me',q:'',wk:null}};
 const prod=id=>S.products.find(p=>p.id===id);
 const phOf=id=>S.pharmacies.find(p=>p.id===id);
 
@@ -256,7 +259,7 @@ function applyCfg(){
   const c=S.cfg;
   document.documentElement.style.fontSize=(16*c.zoom/100)+'px';
   document.documentElement.style.setProperty('--font',`'${c.font}',sans-serif`);
-  $('bTitle').textContent=c.title;$('bTag').textContent=c.tagline;
+  $('bTitle').textContent=c.title;$('bTag').textContent=c.tagline+(API&&!pinOk&&myRegion?' · منطقة '+RGN[myRegion]:'');
   $('roleSw').style.display=(!API||ui.role==='admin')?'flex':'none';$('rRep').classList.toggle('on',ui.role==='rep');$('rAdm').classList.toggle('on',ui.role==='admin');
 }
 function toast(t){const el=$('toast');el.innerHTML=`<div class="toast">${esc(t)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>el.innerHTML='',2600)}
@@ -456,6 +459,7 @@ function mAp(){const m=ui.modal,d=m.d,adm=ui.role==='admin',cur=m.id?apOf(m.id):
   <div class="rowflex"><div class="field sp"><label for="a-date">التاريخ</label><input id="a-date" type="date" data-in="am" data-k="date" value="${esc(d.date)}"></div><div class="field sp"><label for="a-time">الوقت</label><input id="a-time" type="time" data-in="am" data-k="time" value="${esc(d.time)}"></div></div>
   <div class="field"><label for="a-phone">رقم الهاتف</label><input id="a-phone" inputmode="tel" data-in="am" data-k="phone" value="${esc(d.phone)}"></div>
   <div class="field"><label for="a-purpose">الغرض / ما المطلوب الاتفاق عليه</label><textarea id="a-purpose" rows="2" data-in="am" data-k="purpose">${esc(d.purpose)}</textarea></div>
+  ${adm&&API?`<div class="field"><label for="a-rg">المنطقة</label><select id="a-rg" data-in="am" data-k="region"><option value="w" ${d.region!=='e'?'selected':''}>الغرب</option><option value="e" ${d.region==='e'?'selected':''}>الشرق</option></select></div>`:''}
   <div class="field"><label for="a-rep">${adm?'المندوب (اتركه فارغًا ليظهر للجميع)':'اسمك (يُحفظ على هذا الجهاز)'}</label><input id="a-rep" data-in="am" data-k="rep" value="${esc(d.rep)}"></div>
   <div class="rowflex"><button class="btn pri" data-act="dsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${cur&&(adm||(!cur.adm&&cur.st==='up'))?'<button class="btn bad" data-act="ddel">حذف</button>':''}${cur&&adm&&cur.st!=='up'?'<button class="btn sm" data-act="dopen">إعادة فتح</button>':''}</div></div></div></div>`}
 function mApRes(){const m=ui.modal,a=apOf(m.id),d=m.d,r=m.r;
@@ -471,7 +475,7 @@ function mApHist(){const m=ui.modal,L=S.appts.filter(a=>nm(a.doc)===nm(m.name)).
   return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><h3 class="sp" style="margin:0;unicode-bidi:plaintext">سجل ${esc(m.name)} (${L.length})</h3><button class="btn sm" data-act="mclose">إغلاق</button></div><div class="stack" style="margin-top:.7rem">${L.map(a=>`<div class="lrow" style="display:block"><div class="rowflex"><b>${apDay(a.date)} ${a.date}</b>${a.time?'<span class="mute">'+esc(a.time)+'</span>':''}<span class="sp"></span>${a.st==='yes'?'<span class="pill good">تم الاتفاق</span>':a.st==='no'?'<span class="pill bad">لم يتم الاتفاق</span>':isOver(a)?'<span class="pill bad">بلا نتيجة</span>':'<span class="pill gray">قادم</span>'}</div>${a.purpose?`<div class="mute">${esc(a.purpose)}</div>`:''}${a.note?`<div>${esc(a.note)}</div>`:''}</div>`).join('')}</div></div></div>`}
 
 /* ---------- الإدارة ---------- */
-const ADM=[['text','النصوص'],['font','الخطوط'],['prod','المنتجات والصور'],['ph','الصيدليات'],['disp','العرض والنسخ']];
+const ADM=[['text','النصوص'],['font','الخطوط'],['prod','المنتجات والصور'],['ph','الصيدليات'],['rg','المناطق والرموز'],['disp','العرض والنسخ']];
 function vAdmin(){
   const t=ui.adm,c=S.cfg;
   let b='';
@@ -479,7 +483,11 @@ function vAdmin(){
   if(t==='font')b=`<div class="card stack"><div class="field"><label for="c-font">خط الموقع</label><select id="c-font" data-in="cfg" data-k="font">${FONTS.map(f=>`<option value="${f[0]}" ${c.font===f[0]?'selected':''}>${f[1]}</option>`).join('')}</select></div><div class="prevtxt"><b style="font-family:var(--disp);font-size:1.3rem">متابعة مندوب ISANA</b><p>مخزون الصيدلية 24 وحدة، والمباع هذا الأسبوع 7 وحدات.</p></div><div class="mute">الخط يتغير في كل شاشات الموقع فورًا.</div></div>`;
   if(t==='prod')b=`<div class="card"><div class="rowflex" style="margin-bottom:.5rem"><b>${S.products.length} منتجًا</b><span class="sp"></span><button class="btn pri sm" data-act="pedit" data-id="">+ منتج جديد</button></div>${S.products.map(p=>`<div class="lrow"><div class="pimg">${pimg(p)}</div><div class="sp"><b>${esc(p.name)}</b><div class="mute">${esc(p.cat)} · ${esc(p.size)}</div></div><button class="btn sm" data-act="pedit" data-id="${p.id}">تعديل</button></div>`).join('')}</div>
   <div class="card stack" style="margin-top:.8rem"><h3>ضغط الصور عند الرفع</h3><div class="field"><label for="c-w">أكبر عرض للصورة</label><select id="c-w" data-in="cfg" data-k="imgMax">${[500,800,1200].map(n=>`<option ${c.imgMax==n?'selected':''} value="${n}">${n} بكسل</option>`).join('')}</select></div><div class="field"><label for="c-q">الجودة: <span id="qv">${c.imgQ}</span>%</label><input id="c-q" type="range" min="40" max="95" step="5" data-in="cfg" data-k="imgQ" value="${c.imgQ}"></div><div class="mute">كل صورة ترفعها تُصغَّر وتُضغط تلقائيًا ويظهر لك الحجم قبل وبعد.</div></div>`;
-  if(t==='ph')b=`<div class="card"><div class="rowflex" style="margin-bottom:.5rem"><b>${S.pharmacies.length} صيدليات</b><span class="sp"></span><button class="btn pri sm" data-act="phedit" data-id="">+ صيدلية</button><button class="btn sm" data-act="impph">استيراد من الفواتير</button></div>${S.pharmacies.map(P=>`<div class="lrow"><div class="sp"><b>${esc(P.name)}</b><div class="mute">${esc(P.city)} · ${P.pids.length} صنفًا</div></div><button class="btn sm" data-act="phedit" data-id="${P.id}">تعديل</button></div>`).join('')}</div>`;
+  if(t==='ph')b=`<div class="card"><div class="rowflex" style="margin-bottom:.5rem"><b>${S.pharmacies.length} صيدليات</b><span class="sp"></span><button class="btn pri sm" data-act="phedit" data-id="">+ صيدلية</button><button class="btn sm" data-act="impph">استيراد من الفواتير</button></div>${S.pharmacies.map(P=>`<div class="lrow"><div class="sp"><b>${esc(P.name)}</b><div class="mute">${esc(P.city)} · ${rgOf(P)==='e'?'الشرق':'الغرب'} · ${P.pids.length} صنفًا</div></div><button class="btn sm" data-act="phedit" data-id="${P.id}">تعديل</button></div>`).join('')}</div>`;
+  if(t==='rg'){const st=ui.rpst||{};b=`<div class="card stack"><h3>رموز دخول المناديب</h3><div class="mute">لكل منطقة رمز خاص (${6} خانات فأكثر). المندوب يكتب رمزه مرة واحدة على جهازه، ولا يرى إلا بيانات منطقته. تغيير الرمز يمنع الجهاز القديم من الدخول.</div>
+  ${['e','w'].map(r=>`<div class="field"><label for="rp-${r}">رمز ${RGN[r]} <span class="pill ${st[r]?'good':'warn'}">${st[r]?'مضبوط':'غير مضبوط'}</span></label><div class="rowflex"><input id="rp-${r}" class="sp" type="text" autocomplete="off" data-in="rpset" data-r="${r}" placeholder="اكتب رمزًا جديدًا"><button class="btn pri sm" data-act="rpsave" data-r="${r}">حفظ</button>${st[r]?`<button class="btn sm bad" data-act="rpclr" data-r="${r}">إلغاء الرمز</button>`:''}</div></div>`).join('')}
+  <div class="mute" id="rpmsg" role="status"></div></div>
+  <div class="card" style="margin-top:.8rem"><b>كيف تعمل المناطق؟</b><div class="mute">كل صيدلية لها حقل «المنطقة» (يتغير من تعديل الصيدلية). الفواتير والدفعات والزيارات ومواعيد الأطباء تتبع منطقة صاحبها. أنت ترى الكل وتفلتر من الشريط أعلى الصفحة.</div></div>`}
   if(t==='disp')b=`<div class="card stack"><div class="field"><label for="c-z">تكبير وتصغير الموقع: <span id="zv">${c.zoom}</span>%</label><input id="c-z" type="range" min="80" max="140" step="5" data-in="cfg" data-k="zoom" value="${c.zoom}"></div><div class="rowflex"><button class="btn sm" data-act="zoom" data-z="100">إعادة 100%</button><span class="mute">يكبّر كل النصوص والأزرار معًا، مفيد لشاشة المندوب.</span></div></div>
   <div class="card stack" style="margin-top:.8rem"><h3>نسخة احتياطية</h3><div class="mute">تنسخ كل البيانات إلى الحافظة لتحفظها في ملف.</div><div class="rowflex"><button class="btn" data-act="backup">نسخ البيانات</button><button class="btn bad" data-act="reset">إعادة البيانات التجريبية</button></div></div>`;
   return `<h2>الإدارة</h2><div class="tabs2 chips">${ADM.map(a=>`<button class="chip ${t===a[0]?'on':''}" data-act="adm" data-t="${a[0]}">${a[1]}</button>`).join('')}</div>${b}`;
@@ -511,10 +519,12 @@ function mPh(){
   return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>${m.id?'تعديل صيدلية':'صيدلية جديدة'}</h3><div class="stack">
   <div class="field"><label for="hn">اسم الصيدلية</label><input id="hn" data-in="hm" data-k="name" value="${esc(d.name)}"></div>
   <div class="field"><label for="hc">المدينة</label><input id="hc" data-in="hm" data-k="city" value="${esc(d.city)}"></div>
+  <div class="field"><label for="hr">المنطقة</label><select id="hr" data-in="hm" data-k="region"><option value="w" ${d.region!=='e'?'selected':''}>الغرب</option><option value="e" ${d.region==='e'?'selected':''}>الشرق</option></select></div>
   <div class="rowflex"><button class="btn pri" data-act="hsave">حفظ</button><button class="btn" data-act="mclose">إلغاء</button><span class="sp"></span>${m.id?'<button class="btn bad" data-act="hdel">حذف</button>':''}</div></div></div></div>`;
 }
-function mPin(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>دخول المدير</h3><div class="stack"><div class="field"><label for="pinf">كلمة السر</label><input id="pinf" type="password" autocomplete="current-password" data-in="pinf" value="${esc(m.v)}"></div><div class="mute" style="color:var(--bad)">${esc(m.err)}</div><div class="rowflex"><button class="btn pri" data-act="pinok">دخول</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`}
-function drawModal(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():m.t==='ap'?mAp():m.t==='apres'?mApRes():m.t==='aphist'?mApHist():m.t==='paydt'?mPayDt():mPh()}
+function mPin(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>دخول الإعدادات</h3><div class="stack"><div class="field"><label for="pinf">كلمة السر</label><input id="pinf" type="password" autocomplete="current-password" data-in="pinf" value="${esc(m.v)}"></div><div class="mute" style="color:var(--bad)">${esc(m.err)}</div><div class="rowflex"><button class="btn pri" data-act="pinok">دخول</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`}
+function drawModal(){scoped(drawModal0)}
+function drawModal0(){const m=ui.modal;$('modal').innerHTML=!m?'':m.t==='pin'?mPin():m.t==='picker'?mPicker():m.t==='prod'?mProd():m.t==='inv'?mInv():m.t==='invitems'?mInvItems():m.t==='pay'?mPay():m.t==='view'?mView():m.t==='ap'?mAp():m.t==='apres'?mApRes():m.t==='aphist'?mApHist():m.t==='paydt'?mPayDt():mPh()}
 
 /* ---------- الحسابات والفواتير ---------- */
 const today=()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
@@ -643,11 +653,32 @@ function mPay(){
 function mView(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">${esc(m.title)}</b><button class="btn sm" data-act="mclose">إغلاق</button></div><img src="${m.src}" alt="" style="width:100%;border-radius:.8rem;margin-top:.6rem"></div></div>`}
 
 /* ---------- الرسم ---------- */
-function render(){
+function scoped(fn){
+  if(!(API&&pinOk)||!ui.rg||ui.rg==='all')return fn();
+  const o={p:S.pharmacies,i:S.invoices,a:S.appts};
+  const ids=new Set(o.p.filter(p=>rgOf(p)===ui.rg).map(p=>p.id));
+  S.pharmacies=o.p.filter(p=>ids.has(p.id));S.invoices=o.i.filter(i=>ids.has(i.ph));S.appts=o.a.filter(a=>rgOf(a)===ui.rg);
+  try{return fn()}finally{S.pharmacies=o.p;S.invoices=o.i;S.appts=o.a}
+}
+function rgBar(){
+  if(!(API&&pinOk)||ui.view==='visit')return '';
+  const n=r=>(ui.cnt||{})[r]||0;
+  return `<div class="chips" style="margin-bottom:.7rem" role="group" aria-label="المنطقة">${[['all','الكل'],['e','الشرق'],['w','الغرب']].map(([r,l])=>`<button class="chip ${ui.rg===r?'on':''}" data-act="rg" data-r="${r}">${l} <small>${n(r)}</small></button>`).join('')}</div>`;
+}
+function vLogin(){
+  return `<div class="card stack" style="max-width:26rem;margin:1.2rem auto"><h2 style="margin:0">دخول المندوب</h2><div class="mute">اكتب الرمز الخاص بمنطقتك. تكتبه مرة واحدة فقط على هذا الجهاز.</div>
+  <div class="field"><label for="rpf">رمز المنطقة</label><input id="rpf" type="password" autocomplete="off" autocapitalize="off" data-in="rpf"></div>
+  <div class="mute" id="rperr" role="alert" style="color:var(--bad);min-height:1.2em"></div>
+  <button class="btn pri" data-act="rlogin">دخول</button></div>
+  <div style="text-align:center;margin:1.2rem 0 .4rem"><button class="lnk" data-act="mgr" aria-label="الإعدادات" style="opacity:.5">⚙</button></div>`;
+}
+function render(){ui.cnt={all:S.pharmacies.length,e:S.pharmacies.filter(p=>rgOf(p)==='e').length,w:S.pharmacies.filter(p=>rgOf(p)!=='e').length};scoped(render0)}
+function render0(){
   applyCfg();nav();
   const v=ui.view;
-  $('app').innerHTML=v==='home'?vHome():v==='cal'?vCal():v==='visit'?vVisit():v==='dash'?vDash():v==='acc'?vAcc():v==='accd'?vAccD():v==='docs'?vDocs():vAdmin();
-  if(API&&ui.role==='rep'&&v==='home')$('app').insertAdjacentHTML('beforeend','<div style="text-align:center;margin:1.6rem 0 .4rem"><button class="lnk" data-act="mgr" aria-label="الإعدادات" style="opacity:.5">⚙</button></div>');
+  if(v==='login'){$('app').innerHTML=vLogin();$('foot').innerHTML='';$('navin').innerHTML='';drawModal();return}
+  $('app').innerHTML=(v==='visit'?'':rgBar())+(v==='home'?vHome():v==='cal'?vCal():v==='visit'?vVisit():v==='dash'?vDash():v==='acc'?vAcc():v==='accd'?vAccD():v==='docs'?vDocs():vAdmin());
+  if(API&&ui.role==='rep'&&v==='home')$('app').insertAdjacentHTML('beforeend','<div style="text-align:center;margin:1.6rem 0 .4rem"><button class="lnk" data-act="mgr" aria-label="الإعدادات" style="opacity:.5">⚙</button> <button class="lnk" data-act="rout" style="opacity:.5">تسجيل خروج</button></div>');
   vFoot();drawModal();
 }
 
@@ -707,7 +738,7 @@ const kb=n=>(n/1024).toFixed(0)+' ك.ب';
 const A={
   role(d){if(d.r==='admin'&&API&&!pinOk){ui.modal={t:'pin',v:'',err:''};drawModal();return}ui.role=d.r;ui.view=d.r==='admin'?'dash':'home';render()},
   mgr(){ui.modal={t:'pin',v:'',err:''};drawModal()},
-  async pinok(){const m=ui.modal,v=(m.v||'').trim();if(!v)return;m.err='جارٍ التحقق…';drawModal();try{const r=await post({action:'auth',pin:v});if(r.ok){pin=v;pinOk=true;try{sessionStorage.setItem('isanaPin',v)}catch(e){}ui.modal=null;ui.role='admin';ui.view='dash';render();seedIfEmpty();flush()}else{m.err='كلمة السر غير صحيحة';drawModal()}}catch(e){m.err='تعذر الاتصال. تحقق من الإنترنت.';drawModal()}},
+  async pinok(){const m=ui.modal,v=(m.v||'').trim();if(!v)return;m.err='جارٍ التحقق…';drawModal();try{const r=await post({action:'auth',pin:v});if(r.ok){pin=v;pinOk=true;try{sessionStorage.setItem('isanaPin',v)}catch(e){}halted=false;ui.modal=null;ui.role='admin';ui.view='dash';ui.rg='all';render();enter()}else{m.err='كلمة السر غير صحيحة';drawModal()}}catch(e){m.err='تعذر الاتصال. تحقق من الإنترنت.';drawModal()}},
   refresh(){pull().then(()=>toast('تم التحديث')).catch(()=>toast('تعذر الاتصال'))},
   view(d){ui.view=d.v;render();window.scrollTo(0,0)},
   month(d){ui.month=shiftM(ui.month,+d.d);render()},
@@ -723,13 +754,18 @@ const A={
   pcat(d){ui.modal.cat=d.c;drawModal()},
   ptog(d){const P=phOf(ui.visit.p);const i=P.pids.indexOf(d.id);i<0?P.pids.push(d.id):P.pids.splice(i,1);save();drawModal()},
   mclose(d,t,e){if(e.target.closest('[data-stop]')&&t.classList.contains('modal'))return;ui.modal=null;render()},
-  adm(d){ui.adm=d.t;render()},
+  adm(d){ui.adm=d.t;render();if(d.t==='rg')loadRp()},
+  rg(d){ui.rg=d.r;render();window.scrollTo(0,0)},
+  async rpsave(d){const el=$('rp-'+d.r),v=(el&&el.value||'').trim();const m=$('rpmsg');if(v.length<6){m.textContent='الرمز أقصر من 6 خانات';return}m.textContent='جارٍ الحفظ…';try{const r=await post({action:'setrp',region:d.r,code:v});if(r.ok){ui.rpst=r.rp;el.value='';render();$('rpmsg').textContent='تم ضبط رمز '+RGN[d.r]+'. سلّمه للمندوب.'}else m.textContent=r.error==='short'?'الرمز قصير':r.error==='same_other'?'هذا الرمز مستخدم للمنطقة الأخرى':r.error==='same_admin'?'لا تستخدم كلمة سر الإدارة':'تعذر الحفظ'}catch(e){m.textContent='تعذر الاتصال'}},
+  async rpclr(d){if(!confirm('إلغاء رمز '+RGN[d.r]+'؟ لن يستطيع مندوبها الدخول حتى تضبط رمزًا جديدًا.'))return;try{const r=await post({action:'setrp',region:d.r,code:''});if(r.ok){ui.rpst=r.rp;render()}else toast('تعذر الإلغاء')}catch(e){toast('تعذر الاتصال')}},
+  async rlogin(){const v=($('rpf').value||'').trim();if(!v)return;const er=$('rperr');er.textContent='جارٍ التحقق…';try{const r=await post({action:'rauth',pin:'',rp:v});if(r.ok&&r.region){const changed=r.region!==myRegion;rpin=v;myRegion=r.region;try{localStorage.setItem(RPK,v);localStorage.setItem(RGK,r.region)}catch(e){}if(changed)wipeLocal();halted=false;pinOk=false;pin='';ui.role='rep';ui.view='home';render();enter()}else er.textContent='الرمز غير صحيح'}catch(e){er.textContent='تعذر الاتصال. تحقق من الإنترنت.'}},
+  rout(){if(!confirm('تسجيل الخروج من هذا الجهاز؟'))return;wipeLocal(true);location.reload()},
   zoom(d){S.cfg.zoom=+d.z;save();render()},
   pedit(d){ui.lastFile=null;const p=d.id?prod(d.id):{name:'',cat:CATS[0],size:'',img:'',color:'#9fd3cc'};ui.modal={t:'prod',id:d.id,d:{...p}};drawModal()},
   psave(){const m=ui.modal,d=m.d;if(!d.name.trim()){toast('اكتب اسم المنتج');return}if(m.id)Object.assign(prod(m.id),d);else S.products.push({...d,id:'p'+Date.now()});save();ui.modal=null;render()},
   pdel(){const id=ui.modal.id;S.products=S.products.filter(p=>p.id!==id);S.pharmacies.forEach(P=>P.pids=P.pids.filter(x=>x!==id));save();ui.modal=null;render()},
-  phedit(d){const p=d.id?phOf(d.id):{name:'',city:''};ui.modal={t:'ph',id:d.id,d:{name:p.name,city:p.city}};drawModal()},
-  hsave(){const m=ui.modal,d=m.d;if(!d.name.trim()){toast('اكتب اسم الصيدلية');return}if(m.id)Object.assign(phOf(m.id),d);else S.pharmacies.push({id:'h'+Date.now(),name:d.name,city:d.city,pids:[]});save();ui.modal=null;render()},
+  phedit(d){const p=d.id?phOf(d.id):{name:'',city:'',region:ui.rg==='e'?'e':'w'};ui.modal={t:'ph',id:d.id,d:{name:p.name,city:p.city,region:rgOf(p)}};drawModal()},
+  hsave(){const m=ui.modal,d=m.d;if(!d.name.trim()){toast('اكتب اسم الصيدلية');return}if(m.id)Object.assign(phOf(m.id),d);else S.pharmacies.push({id:'h'+Date.now(),name:d.name,city:d.city,region:d.region==='e'?'e':'w',pids:[]});save();ui.modal=null;render()},
   hdel(){const id=ui.modal.id;S.pharmacies=S.pharmacies.filter(p=>p.id!==id);save();ui.modal=null;render()},
   impph(){if(!confirm('سيُضاف لكل صيدلية منتجاتها ومخزونها الابتدائي من الفواتير. المتابعة؟'))return;const bk=CURW>1?CUR:shiftM(CUR,-1),bw=CURW>1?CURW-1:weeksIn(bk);let a=0,u=0;
     IMPORT_PH.forEach((x,i)=>{let P=S.pharmacies.find(h=>h.name===x.name);if(!P){P={id:'h'+(Date.now()+i),name:x.name,city:'',pids:[]};S.pharmacies.push(P);a++}else u++;
@@ -769,14 +805,14 @@ const A={
     p.date=m.date;save();ui.modal=null;toast('عُدّل تاريخ الدفعة');render()},
   paydel(d){const i=S.invoices.find(x=>x.id===d.i);i.payments=i.payments.filter(p=>p.id!==d.p);save();toast('حُذفت الدفعة');render()},
   vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};drawModal()},
-  dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',rep:ui.role==='admin'?'':myRep}};drawModal()},
-  dedit(d){const a=apOf(d.id);if(!a||!canEditAp(a))return;ui.modal={t:'ap',id:a.id,d:{type:a.type||'doc',doc:a.doc,place:a.place||'',date:a.date,time:a.time||'',phone:a.phone||'',purpose:a.purpose||'',rep:a.rep||''}};drawModal()},
+  dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',region:ui.role==='admin'?(ui.rg==='e'?'e':'w'):(myRegion||'w'),rep:ui.role==='admin'?'':myRep}};drawModal()},
+  dedit(d){const a=apOf(d.id);if(!a||!canEditAp(a))return;ui.modal={t:'ap',id:a.id,d:{type:a.type||'doc',doc:a.doc,place:a.place||'',date:a.date,time:a.time||'',phone:a.phone||'',purpose:a.purpose||'',region:rgOf(a),rep:a.rep||''}};drawModal()},
   dsave(){const m=ui.modal,d=m.d,adm=ui.role==='admin';
     if(!(d.doc||'').trim()){toast('اكتب الاسم');return}
     if(!d.date){toast('اختر التاريخ');return}
     const rep=(d.rep||'').trim();
     if(!adm){if(!rep){toast('اكتب اسمك');return}myRep=rep;try{localStorage.setItem('isanaRepName',rep)}catch(e){}}
-    const rec={type:d.type,doc:d.doc.trim(),place:(d.place||'').trim(),date:d.date,time:d.time||'',phone:(d.phone||'').trim(),purpose:(d.purpose||'').trim(),rep};
+    const rec={type:d.type,doc:d.doc.trim(),place:(d.place||'').trim(),date:d.date,time:d.time||'',phone:(d.phone||'').trim(),purpose:(d.purpose||'').trim(),rep,region:adm?(d.region==='e'?'e':'w'):(myRegion||'w')};
     if(m.id)Object.assign(apOf(m.id),rec);else S.appts.push({id:'t'+Date.now(),st:'up',adm,cr:nowS().toISOString(),...rec});
     save();ui.modal=null;toast('تم الحفظ');render()},
   ddel(){const a=apOf(ui.modal.id);if(!a)return;if(!confirm('حذف هذا الموعد نهائيًا؟'))return;S.appts=S.appts.filter(x=>x.id!==a.id);save();ui.modal=null;toast('حُذف الموعد');render()},
@@ -792,7 +828,7 @@ const A={
     const ns=nowS(),iso=ns.toISOString();
     if(r==='post'){a.moves=[...(a.moves||[]),{from:a.date,fromT:a.time||'',to:d.ndate,at:iso,note}];a.date=d.ndate;if(d.ntime)a.time=d.ntime}
     else{a.st=r;a.note=note;if(!a.at0)a.at0=iso;a.hist=[...(a.hist||[]),iso].slice(-12);
-      if(r==='no'&&d.follow){a.follow=d.follow;S.appts.push({id:'t'+(Date.now()+1),st:'up',adm:false,cr:iso,type:a.type,doc:a.doc,place:a.place||'',date:d.follow,time:'',phone:a.phone||'',purpose:'متابعة'+(a.purpose?': '+a.purpose:''),rep:a.rep||'',from:a.id})}}
+      if(r==='no'&&d.follow){a.follow=d.follow;S.appts.push({id:'t'+(Date.now()+1),st:'up',adm:false,region:rgOf(a),cr:iso,type:a.type,doc:a.doc,place:a.place||'',date:d.follow,time:'',phone:a.phone||'',purpose:'متابعة'+(a.purpose?': '+a.purpose:''),rep:a.rep||'',from:a.id})}}
     save();ui.modal=null;toast(r==='post'?'تم تأجيل الموعد':'سُجّلت النتيجة');render()},
   dhist(d){const a=apOf(d.id);if(a){ui.modal={t:'aphist',name:a.doc};drawModal()}},
   dfs(d){ui.df.st=d.s;render()},
@@ -802,6 +838,7 @@ const A={
   dview(d){const a=apOf(d.id);ui.df={st:'all',rep:'all',q:a?a.doc:'',wk:null};ui.view='docs';render();window.scrollTo(0,0)}
 };
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;const f=A[t.dataset.act];if(f)f(t.dataset,t,e)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.dataset&&e.target.dataset.in==='rpf')A.rlogin()});
 document.addEventListener('input',async e=>{
   const t=e.target,k=t.dataset.in;if(!k)return;
   if(k==='stock'||k==='delivered'){const v=t.value.replace(/\D/g,'');t.value=v;ui.draft[k][t.dataset.id]=v===''?'':+v;updSold(t.dataset.id);draftSave()}
@@ -811,6 +848,7 @@ document.addEventListener('input',async e=>{
   else if(k==='pdt'){ui.modal.date=t.value}
   else if(k==='dq'){ui.df.q=t.value;const pos=t.selectionStart;const y=window.scrollY;render();const n=$('dq');if(n){n.focus();n.setSelectionRange(pos,pos)}window.scrollTo(0,y)}
   else if(k==='pinf'){ui.modal.v=t.value}
+  else if(k==='rpf'||k==='rpset'){/* تُقرأ عند الضغط */}
   else if(k==='pq'){ui.modal.q=t.value;const pos=t.selectionStart;drawModal();const n=$('pq');n.focus();n.setSelectionRange(pos,pos)}
   else if(k==='pcopy'&&t.value){const src=phOf(t.value);phOf(ui.visit.p).pids=[...src.pids];save();toast('نُسخت منتجات '+src.name);drawModal()}
   else if(k==='iq'){const v=t.value.replace(/\D/g,'');t.value=v;(ui.modal.d.items=ui.modal.d.items||{})[t.dataset.id]=v===''?0:+v;const row=t.closest('.item');if(row){row.style.borderColor='var(--brand)';row.style.background='var(--tint)';const bb=row.querySelector('b');if(bb&&!bb.textContent.startsWith('✓'))bb.textContent='✓ '+bb.textContent}const ic=$('icnt');if(ic)ic.textContent=Object.keys(ui.modal.d.items).length}
@@ -834,7 +872,10 @@ let outbox={},lastFlat={},pendPids={};
 try{outbox=JSON.parse(localStorage.getItem(OUT_KEY))||{}}catch(e){}
 try{lastFlat=JSON.parse(localStorage.getItem(LASTFLAT_KEY))||{}}catch(e){}
 const persist=()=>{try{localStorage.setItem(OUT_KEY,JSON.stringify(outbox));localStorage.setItem(LASTFLAT_KEY,JSON.stringify(lastFlat))}catch(e){}};
-function post(b){return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...b,pin:b.pin!==undefined?b.pin:pin})}).then(r=>r.json())}
+function post(b){return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...b,pin:b.pin!==undefined?b.pin:pin,rp:b.rp!==undefined?b.rp:rpin})}).then(r=>r.json())}
+function wipeLocal(creds){try{[CACHE_KEY,OUT_KEY,LASTFLAT_KEY].forEach(k=>localStorage.removeItem(k));if(creds){localStorage.removeItem(RPK);localStorage.removeItem(RGK);sessionStorage.removeItem('isanaPin')}}catch(e){}outbox={};lastFlat={};S=prodSeed()}
+async function loadRp(){try{const r=await post({action:'rpstatus'});if(r.ok){ui.rpst=r.rp;if(ui.view==='admin'&&ui.adm==='rg')render()}}catch(e){}}
+function authLost(){halted=true;pinOk=false;pin='';rpin='';myRegion='';wipeLocal(true);ui.role='rep';ui.view='login';ui.modal=null;render()}
 function setStatus(){
   if(!API){$('syncTx').textContent='نسخة تجريبية محلية: البيانات تُحفظ على هذا الجهاز فقط.';return}
   const n=Object.keys(outbox).length,bar=$('syncbar');
@@ -850,12 +891,12 @@ function syncDiff(){
   persist();setStatus();flush();
 }
 async function flush(){
-  if(!API||flushing)return;const keys=Object.keys(outbox);if(!keys.length){setStatus();return}
+  if(!API||flushing||halted)return;const keys=Object.keys(outbox);if(!keys.length){setStatus();return}
   flushing=true;
   try{
     const batch=keys.slice(0,120).map(k=>({k,v:outbox[k]}));
     const r=await post({action:'write',ops:batch});
-    if(!r.ok)throw new Error(r.error||'write');
+    if(!r.ok){if(r.error==='auth')authLost();throw new Error(r.error||'write')}
     online=true;
     batch.forEach(o=>{if(outbox[o.k]===o.v)delete outbox[o.k]});
     if(r.denied&&r.denied.length&&!pinOk){/* مفاتيح للمدير فقط: تُهمل على جهاز المندوب */}
@@ -901,8 +942,9 @@ function softRender(){
   const y=window.scrollY;render();window.scrollTo(0,y);
 }
 async function pull(first){
-  const r=await (await fetch(API+'?action=since&t='+(first?0:Math.max(0,lastT-4000)))).json();
-  if(!r.ok)throw new Error(r.error||'pull');if(r.now)srvOff=r.now-Date.now();
+  if(halted)return false;
+  const r=await post({action:'since',t:first?0:Math.max(0,lastT-4000)});
+  if(!r.ok){if(r.error==='auth')authLost();throw new Error(r.error||'pull')}if(r.now)srvOff=r.now-Date.now();
   online=true;
   let ch=false;
   if(first){
@@ -918,7 +960,7 @@ async function pull(first){
   if(ch)softRender();
   return ch;
 }
-function seedIfEmpty(){if(API&&pinOk&&serverEmpty){serverEmpty=false;lastFlat={};syncDiff()}}
+function seedIfEmpty(){if(API&&pinOk&&serverEmpty&&ui.rg==='all'){serverEmpty=false;lastFlat={};syncDiff()}}
 async function up(dataUrl,name){
   const [h,b]=dataUrl.split(',');const mime=(h.match(/:(.*?);/)||[])[1]||'image/png';
   const r=await post({action:'upload',name:name+'.'+(mime.split('/')[1]||'png'),mime,data:b});
@@ -935,16 +977,32 @@ async function offload(){
   }catch(e){}
   offl=false;if(any)save();
 }
+let syncOn=false;
+function startSync(){
+  if(syncOn)return;syncOn=true;
+  setInterval(()=>{if(!document.hidden&&!halted)pull().catch(()=>{online=false;setStatus()}).then(()=>flush())},20000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!halted)pull().catch(()=>{})});
+  window.addEventListener('online',()=>{online=true;flush();pull().catch(()=>{})});
+  window.addEventListener('offline',()=>{online=false;setStatus()});
+}
+async function enter(){
+  try{await pull(true);if(pinOk){seedIfEmpty()}}catch(e){online=false;setStatus()}
+  if(halted)return;
+  syncDiff();startSync();
+}
 async function boot(){
   setStatus();
   if(!API)return;
   try{const sp=sessionStorage.getItem('isanaPin');if(sp){const r=await post({action:'auth',pin:sp});if(r.ok){pin=sp;pinOk=true}}}catch(e){}
-  try{await pull(true);if(pinOk){ui.role='admin';ui.view='dash';render();seedIfEmpty()}}catch(e){online=false;setStatus()}
-  syncDiff();
-  setInterval(()=>{if(!document.hidden)pull().catch(()=>{online=false;setStatus()}).then(()=>flush())},20000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull().catch(()=>{})});
-  window.addEventListener('online',()=>{online=true;flush();pull().catch(()=>{})});
-  window.addEventListener('offline',()=>{online=false;setStatus()});
+  if(!pinOk&&rpin){
+    try{const r=await post({action:'rauth'});
+      if(r.ok&&r.region){if(myRegion&&myRegion!==r.region)wipeLocal();myRegion=r.region;try{localStorage.setItem(RGK,myRegion)}catch(e){}}
+      else{rpin='';myRegion='';wipeLocal(true)}
+    }catch(e){/* بلا اتصال: نكمل بالمحفوظ */ if(!myRegion){rpin=''}}
+  }
+  if(!pinOk&&!rpin){ui.role='rep';ui.view='login';render();return}
+  if(pinOk){ui.role='admin';ui.view='dash'}else{ui.role='rep';ui.view='home'}
+  render();await enter();
 }
 render();
 boot();
