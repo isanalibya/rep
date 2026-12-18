@@ -587,13 +587,20 @@ const norm=x=>x.replace(/[٠-٩]/g,c=>AR.indexOf(c)).replace(/[۰-۹]/g,c=>FA.in
 const nums=x=>(norm(x).match(/\d[\d,]*\.?\d*/g)||[]).map(v=>parseFloat(v.replace(/,/g,''))).filter(n=>isFinite(n)&&n>0);
 const nz=x=>norm(x).replace(/[أإآ]/g,'ا').toLowerCase();
 const KEYS=['الصافي','المطلوب','اجمالي الفاتورة','الاجمالي','المجموع','grand total','amount due','total','net'];
-async function readFile(file){
-  const out={thumb:'',amount:null,no:'',src:'',err:'',weak:false};
+const PGMAX=30,PDFMAX=6*1024*1024;
+const fileData=f=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(f)});
+async function readFile(file,full){
+  const out={thumb:'',amount:null,no:'',src:'',err:'',weak:false,pages:[],pdf:''};
   const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
   if(!isPdf){const r=await compress(file,700,60);out.thumb=r.url;out.err='حُفظت الصورة. قراءة الأرقام من الصور تحتاج OCR في النسخة النهائية، فاكتب القيمة يدويًا.';return out}
   await loadPdf();
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
   const lines=[];
+  if(full){
+    try{for(let p=1;p<=Math.min(pdf.numPages,PGMAX);p++){const pg=await pdf.getPage(p),sc=800/pg.getViewport({scale:1}).width,vp=pg.getViewport({scale:sc}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);await pg.render({canvasContext:cx,viewport:vp}).promise;out.pages.push(cv.toDataURL('image/jpeg',.55))}}catch(e){out.pages=[]}
+    out.npages=pdf.numPages;
+    if(file.size<=PDFMAX){try{out.pdf=await fileData(file)}catch(e){}}
+  }
   for(let p=1;p<=Math.min(pdf.numPages,3);p++){
     const page=await pdf.getPage(p);
     if(p===1){const sc=700/page.getViewport({scale:1}).width,vp=page.getViewport({scale:sc}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;out.thumb=cv.toDataURL('image/jpeg',.62)}
@@ -651,7 +658,10 @@ function mPay(){
   <div class="field"><label for="pfile2">إيصال الدفع (اختياري، PDF أو صورة)</label><input type="file" id="pfile2" accept="application/pdf,image/*" data-in="payfile"><div class="mute" id="pmsg">${esc(m.msg||'إذا رفعت إيصالًا PDF يقرأ النظام المبلغ المدفوع منه.')}</div></div><div id="pth"></div>
   <div class="rowflex"><button class="btn pri" data-act="paysave">تسجيل الدفعة</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`;
 }
-function mView(){const m=ui.modal;return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">${esc(m.title)}</b><button class="btn sm" data-act="mclose">إغلاق</button></div><img src="${m.src}" alt="" style="width:100%;border-radius:.8rem;margin-top:.6rem"></div></div>`}
+function mView(){const m=ui.modal,n=m.pages?m.pages.length:0,src=n?m.pages[m.pg]:m.src;
+  const nav=n>1?`<div class="rowflex" style="margin-top:.6rem;justify-content:center;gap:.6rem"><button class="btn sm" data-act="vpg" data-n="1" ${m.pg>=n-1?'disabled':''}>التالي ◀</button><b dir="ltr">${m.pg+1} / ${n}</b><button class="btn sm" data-act="vpg" data-n="-1" ${m.pg<=0?'disabled':''}>▶ السابق</button></div>`:'';
+  const dl=m.pdf?`<a class="btn pri" style="display:block;text-align:center;margin-top:.6rem;text-decoration:none" href="${m.pdf}" download="${esc(m.fname||'invoice.pdf')}" target="_blank" rel="noopener">تنزيل الملف كاملًا (PDF)</a>`:'';
+  return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">${esc(m.title)}</b><button class="btn sm" data-act="mclose">إغلاق</button></div>${nav}<img src="${src}" alt="" style="width:100%;border-radius:.8rem;margin-top:.6rem">${nav}${dl}</div></div>`}
 
 /* ---------- الرسم ---------- */
 function scoped(fn){
@@ -777,14 +787,14 @@ const A={
   backup(){const t=JSON.stringify(S);const done=()=>toast('تم نسخ البيانات');try{navigator.clipboard.writeText(t).then(done,()=>toast('تعذر النسخ من هذه الصفحة'))}catch(e){toast('تعذر النسخ من هذه الصفحة')}},
   reset(){if(API){toast('غير متاح في النسخة المتصلة حمايةً للبيانات');return}S=seed();save();toast('أُعيدت البيانات التجريبية');render()},
   accd(d){ui.accFrom=ui.view==='visit'?'visit':'acc';ui.accP=d.p;ui.view='accd';render();window.scrollTo(0,0)},
-  invedit(d){const i=d.i?S.invoices.find(x=>x.id===d.i):null;ui.modal={t:'inv',id:d.i,msg:'',d:i?{no:i.no,date:i.date,amount:String(i.amount),file:i.file||'',thumb:i.thumb||'',items:{...(i.items||{})}}:{no:'',date:today(),amount:'',file:'',thumb:'',items:{}}};drawModal()},
+  invedit(d){const i=d.i?S.invoices.find(x=>x.id===d.i):null;ui.modal={t:'inv',id:d.i,msg:'',d:i?{no:i.no,date:i.date,amount:String(i.amount),file:i.file||'',thumb:i.thumb||'',pages:[...(i.pages||[])],pdf:i.pdf||'',items:{...(i.items||{})}}:{no:'',date:today(),amount:'',file:'',thumb:'',pages:[],pdf:'',items:{}}};drawModal()},
   invitems(){const m=ui.modal;ui.modal={t:'invitems',parent:m,d:m.d,q:'',only:false};drawModal()},
   iback(){ui.modal=ui.modal.parent;drawModal()},
   itog(d){const it=ui.modal.d.items=ui.modal.d.items||{};if(it[d.id]!==undefined)delete it[d.id];else it[d.id]=0;drawModal()},
   ionly(){ui.modal.only=!ui.modal.only;drawModal()},
   invsave(){const m=ui.modal,d=m.d,amt=parseFloat(String(d.amount).replace(/,/g,''));if(!d.no.trim()||!(amt>0)){toast('اكتب رقم الفاتورة وقيمتها');return}
     const items={};Object.keys(d.items||{}).forEach(k=>{items[k]=+d.items[k]||0});
-    const rec={no:d.no.trim(),date:d.date||today(),amount:amt,file:d.file||'',thumb:d.thumb||'',items};
+    const rec={no:d.no.trim(),date:d.date||today(),amount:amt,file:d.file||'',thumb:d.thumb||'',pages:d.pages||[],pdf:d.pdf||'',items};
     if(m.id){const iv=S.invoices.find(i=>i.id===m.id);applyItems(iv.ph,items,iv.applied||{});Object.assign(iv,rec,{applied:items})}else{applyItems(ui.accP,items,{});S.invoices.push({id:'i'+Date.now(),ph:ui.accP,payments:[],...rec,applied:items})}
     save();ui.modal=null;toast('تم حفظ الفاتورة');render()},
   invdel(){const id=ui.modal.id;const iv=S.invoices.find(i=>i.id===id);if(iv&&iv.applied)applyItems(iv.ph,{},iv.applied);S.invoices=S.invoices.filter(i=>i.id!==id);save();ui.modal=null;toast('حُذفت الفاتورة');render()},
@@ -806,7 +816,8 @@ const A={
     if(i.date&&m.date<i.date){toast('تاريخ الدفع قبل تاريخ الفاتورة ('+i.date+')');return}
     p.date=m.date;save();ui.modal=null;toast('عُدّل تاريخ الدفعة');render()},
   paydel(d){const i=S.invoices.find(x=>x.id===d.i);i.payments=i.payments.filter(p=>p.id!==d.p);save();toast('حُذفت الدفعة');render()},
-  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};drawModal()},
+  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};if(!p&&((i.pages&&i.pages.length)||i.pdf)){ui.modal.pages=i.pages&&i.pages.length?i.pages:[src];ui.modal.pg=0;ui.modal.pdf=i.pdf||'';ui.modal.fname=i.file||('فاتورة-'+i.no+'.pdf')}drawModal()},
+  vpg(d){const m=ui.modal;if(!m||!m.pages)return;m.pg=Math.max(0,Math.min(m.pages.length-1,m.pg+(+d.n)));drawModal()},
   dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',region:ui.role==='admin'?(ui.rg==='e'?'e':'w'):(myRegion||'w'),rep:ui.role==='admin'?'':myRep}};drawModal()},
   dedit(d){const a=apOf(d.id);if(!a||!canEditAp(a))return;ui.modal={t:'ap',id:a.id,d:{type:a.type||'doc',doc:a.doc,place:a.place||'',date:a.date,time:a.time||'',phone:a.phone||'',purpose:a.purpose||'',region:rgOf(a),rep:a.rep||''}};drawModal()},
   dsave(){const m=ui.modal,d=m.d,adm=ui.role==='admin';
@@ -857,8 +868,8 @@ document.addEventListener('input',async e=>{
   else if(k==='pm'||k==='hm'||k==='invm'||k==='paym'){ui.modal.d[t.dataset.k]=t.value}
   else if((k==='invfile'||k==='payfile')&&t.files[0]){
     const m=ui.modal,pre=k==='invfile'?'i':'p',msgEl=$(pre+'msg');msgEl.textContent='جارٍ قراءة الملف…';
-    let r;try{r=await readFile(t.files[0])}catch(err){r={err:'تعذرت قراءة الملف. اكتب القيمة يدويًا.'}}
-    m.d.file=t.files[0].name;
+    let r;try{r=await readFile(t.files[0],k==='invfile')}catch(err){r={err:'تعذرت قراءة الملف. اكتب القيمة يدويًا.'}}
+    m.d.file=t.files[0].name;if(k==='invfile'){m.d.pages=r.pages||[];m.d.pdf=r.pdf||''}
     if(r.thumb){m.d.thumb=r.thumb;$(pre+'th').innerHTML='<div class="dthumb"><img src="'+r.thumb+'" alt=""></div>'}
     if(r.amount!=null){m.d.amount=String(r.amount);$(pre+'-amt').value=r.amount}
     if(r.no&&k==='invfile'&&!m.d.no){m.d.no=r.no;$('i-no').value=r.no}
@@ -968,12 +979,19 @@ async function up(dataUrl,name){
   const r=await post({action:'upload',name:name+'.'+(mime.split('/')[1]||'png'),mime,data:b});
   return r.ok?r.url:null;
 }
+async function upf(dataUrl,name){
+  const [h,b]=dataUrl.split(',');const mime=(h.match(/:(.*?);/)||[])[1]||'application/pdf';
+  const r=await post({action:'upload',name:name+'.'+(mime.split('/')[1]||'bin'),mime,data:b});
+  return r.ok?r:null;
+}
 async function offload(){
   if(!API||offl||!online)return;offl=true;let any=false;
   try{
     for(const p of S.products){if(p.img&&p.img.startsWith('data:')){const u=await up(p.img,'prod-'+p.id);if(u){p.img=u;any=true}}}
     for(const i of S.invoices){
       if(i.thumb&&i.thumb.startsWith('data:')){const u=await up(i.thumb,'inv-'+i.id);if(u){i.thumb=u;any=true}}
+      if(i.pages)for(let n=0;n<i.pages.length;n++){const s=i.pages[n];if(s&&s.startsWith('data:')){const u=await up(s,'inv-'+i.id+'-p'+(n+1));if(u){i.pages[n]=u;any=true}else break}}
+      if(i.pdf&&i.pdf.startsWith('data:')){const r=await upf(i.pdf,'inv-'+i.id);if(r){i.pdf='https://drive.google.com/uc?export=download&id='+r.id;any=true}}
       for(const y of (i.payments||[]))if(y.thumb&&y.thumb.startsWith('data:')){const u=await up(y.thumb,'pay-'+y.id);if(u){y.thumb=u;any=true}}
     }
   }catch(e){}
