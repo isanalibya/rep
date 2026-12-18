@@ -620,7 +620,7 @@ function mInv(){
   const m=ui.modal,d=m.d;
   return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><h3>${m.id?'تعديل فاتورة':'فاتورة جديدة'}</h3><div class="stack">
   <div class="field"><label for="ifile">ملف الفاتورة (PDF أو صورة)</label><input type="file" id="ifile" accept="application/pdf,image/*" data-in="invfile"><div class="mute" id="imsg">${esc(m.msg||'بعد رفع الملف يقرأ النظام قيمة الفاتورة ورقمها ويعرضهما لتؤكدهما.')}</div></div>
-  <div id="ith">${d.thumb?`<div class="dthumb"><img src="${d.thumb}" alt=""></div>`:''}</div>
+  <div id="ith">${ithHtml(d,m.ipg||0)}</div>
   <div class="field"><label for="i-no">رقم الفاتورة</label><input id="i-no" data-in="invm" data-k="no" value="${esc(d.no)}"></div>
   <div class="field"><label for="i-date">تاريخ الفاتورة</label><input id="i-date" type="date" data-in="invm" data-k="date" value="${esc(d.date)}"></div>
   <div class="field"><label for="i-amt">قيمة الفاتورة (د.ل)</label><input id="i-amt" inputmode="decimal" data-in="invm" data-k="amount" value="${esc(d.amount)}"></div>
@@ -658,9 +658,22 @@ function mPay(){
   <div class="field"><label for="pfile2">إيصال الدفع (اختياري، PDF أو صورة)</label><input type="file" id="pfile2" accept="application/pdf,image/*" data-in="payfile"><div class="mute" id="pmsg">${esc(m.msg||'إذا رفعت إيصالًا PDF يقرأ النظام المبلغ المدفوع منه.')}</div></div><div id="pth"></div>
   <div class="rowflex"><button class="btn pri" data-act="paysave">تسجيل الدفعة</button><button class="btn" data-act="mclose">إلغاء</button></div></div></div></div>`;
 }
+function dlPdf(src,name){
+  if(!src)return;
+  if(src.startsWith('data:')){fetch(src).then(r=>r.blob()).then(bl=>{const u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download=name||'invoice.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}).catch(()=>toast('تعذر تنزيل الملف'))}
+  else window.open(src,'_blank');
+}
+function pgNav(pg,n,act){return n>1?`<div class="rowflex" style="margin-top:.5rem;justify-content:center;gap:.6rem"><button class="btn sm" data-act="${act}" data-n="1" ${pg>=n-1?'disabled':''}>التالي ◀</button><b dir="ltr">${pg+1} / ${n}</b><button class="btn sm" data-act="${act}" data-n="-1" ${pg<=0?'disabled':''}>▶ السابق</button></div>`:''}
+function ithHtml(d,pg){
+  const n=(d.pages||[]).length;if(!d.thumb&&!n)return '';
+  pg=Math.max(0,Math.min(Math.max(n-1,0),pg||0));const src=n?d.pages[pg]:d.thumb;
+  const info=d.pdf||n?`<div class="mute" style="margin-top:.4rem;text-align:center">${esc(d.file||'ملف PDF')}${n?' · '+n+(n===1?' صفحة':' صفحات'):''}</div>`:'';
+  const dl=d.pdf?`<button class="btn sm" style="width:100%;margin-top:.5rem" data-act="dlpdf" data-w="form">تنزيل الملف كاملًا (PDF)</button>`:'';
+  return `<div class="dthumb" style="width:100%;max-width:none;height:auto"><img src="${src}" alt="" style="width:100%;height:auto;max-height:62vh;object-fit:contain;border-radius:.8rem"></div>${pgNav(pg,n,'ipg')}${info}${dl}`;
+}
 function mView(){const m=ui.modal,n=m.pages?m.pages.length:0,src=n?m.pages[m.pg]:m.src;
   const nav=n>1?`<div class="rowflex" style="margin-top:.6rem;justify-content:center;gap:.6rem"><button class="btn sm" data-act="vpg" data-n="1" ${m.pg>=n-1?'disabled':''}>التالي ◀</button><b dir="ltr">${m.pg+1} / ${n}</b><button class="btn sm" data-act="vpg" data-n="-1" ${m.pg<=0?'disabled':''}>▶ السابق</button></div>`:'';
-  const dl=m.pdf?`<a class="btn pri" style="display:block;text-align:center;margin-top:.6rem;text-decoration:none" href="${m.pdf}" download="${esc(m.fname||'invoice.pdf')}" target="_blank" rel="noopener">تنزيل الملف كاملًا (PDF)</a>`:'';
+  const dl=m.pdf?`<button class="btn pri" style="width:100%;margin-top:.6rem" data-act="dlpdf">تنزيل الملف كاملًا (PDF)</button>`:(m.old?`<div class="card" style="margin-top:.6rem;font-size:.9rem">هذه الفاتورة محفوظة كصورة الصفحة الأولى فقط، لأنها رُفعت قبل إضافة هذه الميزة. لعرض كل الصفحات وتنزيل الملف: أغلق هذه النافذة، اضغط تعديل الفاتورة، وأعد رفع ملف PDF ثم احفظ.</div>`:'');
   return `<div class="modal" data-act="mclose"><div class="sheet" data-stop="1"><div class="rowflex"><b class="sp">${esc(m.title)}</b><button class="btn sm" data-act="mclose">إغلاق</button></div>${nav}<img src="${src}" alt="" style="width:100%;border-radius:.8rem;margin-top:.6rem">${nav}${dl}</div></div>`}
 
 /* ---------- الرسم ---------- */
@@ -816,7 +829,9 @@ const A={
     if(i.date&&m.date<i.date){toast('تاريخ الدفع قبل تاريخ الفاتورة ('+i.date+')');return}
     p.date=m.date;save();ui.modal=null;toast('عُدّل تاريخ الدفعة');render()},
   paydel(d){const i=S.invoices.find(x=>x.id===d.i);i.payments=i.payments.filter(p=>p.id!==d.p);save();toast('حُذفت الدفعة');render()},
-  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};if(!p&&((i.pages&&i.pages.length)||i.pdf)){ui.modal.pages=i.pages&&i.pages.length?i.pages:[src];ui.modal.pg=0;ui.modal.pdf=i.pdf||'';ui.modal.fname=i.file||('فاتورة-'+i.no+'.pdf')}drawModal()},
+  vthumb(d){const i=S.invoices.find(x=>x.id===d.i);const p=d.p?i.payments.find(x=>x.id===d.p):null;const src=p?p.thumb:i.thumb;if(!src)return;ui.modal={t:'view',src,title:p?'إيصال دفعة · فاتورة '+i.no:'فاتورة '+i.no};if(!p&&!((i.pages&&i.pages.length)||i.pdf)&&/\.pdf$/i.test(i.file||''))ui.modal.old=true;if(!p&&((i.pages&&i.pages.length)||i.pdf)){ui.modal.pages=i.pages&&i.pages.length?i.pages:[src];ui.modal.pg=0;ui.modal.pdf=i.pdf||'';ui.modal.fname=i.file||('فاتورة-'+i.no+'.pdf')}drawModal()},
+  ipg(d){const m=ui.modal;if(!m||!m.d)return;const n=(m.d.pages||[]).length;m.ipg=Math.max(0,Math.min(n-1,(m.ipg||0)+(+d.n)));$('ith').innerHTML=ithHtml(m.d,m.ipg)},
+  dlpdf(d){const m=ui.modal;if(d.w==='form')dlPdf(m.d.pdf,m.d.file&&/\.pdf$/i.test(m.d.file)?m.d.file:(m.d.file||'invoice')+'.pdf');else dlPdf(m.pdf,m.fname)},
   vpg(d){const m=ui.modal;if(!m||!m.pages)return;m.pg=Math.max(0,Math.min(m.pages.length-1,m.pg+(+d.n)));drawModal()},
   dnew(){ui.modal={t:'ap',id:'',d:{type:'doc',doc:'',place:'',date:todayS(),time:'',phone:'',purpose:'',region:ui.role==='admin'?(ui.rg==='e'?'e':'w'):(myRegion||'w'),rep:ui.role==='admin'?'':myRep}};drawModal()},
   dedit(d){const a=apOf(d.id);if(!a||!canEditAp(a))return;ui.modal={t:'ap',id:a.id,d:{type:a.type||'doc',doc:a.doc,place:a.place||'',date:a.date,time:a.time||'',phone:a.phone||'',purpose:a.purpose||'',region:rgOf(a),rep:a.rep||''}};drawModal()},
@@ -870,7 +885,7 @@ document.addEventListener('input',async e=>{
     const m=ui.modal,pre=k==='invfile'?'i':'p',msgEl=$(pre+'msg');msgEl.textContent='جارٍ قراءة الملف…';
     let r;try{r=await readFile(t.files[0],k==='invfile')}catch(err){r={err:'تعذرت قراءة الملف. اكتب القيمة يدويًا.'}}
     m.d.file=t.files[0].name;if(k==='invfile'){m.d.pages=r.pages||[];m.d.pdf=r.pdf||''}
-    if(r.thumb){m.d.thumb=r.thumb;$(pre+'th').innerHTML='<div class="dthumb"><img src="'+r.thumb+'" alt=""></div>'}
+    if(r.thumb){m.d.thumb=r.thumb;if(k==='invfile'){m.ipg=0;$(pre+'th').innerHTML=ithHtml(m.d,0)}else $(pre+'th').innerHTML='<div class="dthumb"><img src="'+r.thumb+'" alt=""></div>'}
     if(r.amount!=null){m.d.amount=String(r.amount);$(pre+'-amt').value=r.amount}
     if(r.no&&k==='invfile'&&!m.d.no){m.d.no=r.no;$('i-no').value=r.no}
     m.msg=r.amount!=null?'قرأ النظام القيمة '+money(r.amount)+' ('+r.src+')'+(r.weak?'، وهي قراءة غير مؤكدة':'')+'. تأكد منها قبل الحفظ.':(r.err||'لم يجد النظام قيمة واضحة. اكتبها يدويًا.');
